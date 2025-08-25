@@ -103,3 +103,15 @@ pids
 # Temporary files
 .tmp/
 .temp/
+
+# Firewall runtime artifacts & build outputs
+*.db
+*.sqlite
+*.sqlite3
+*.pcap
+logs/
+backend/bin/
+backend/obj/
+.venv/
+__pycache__/
+*.pid
