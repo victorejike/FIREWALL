@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Ejicode Firewall Ruleset",
+  "description": "Schema for firewall policy defaults, ordered allow/block/rate-limit rules, and threat thresholds.",
+  "type": "object",
+  "required": ["version", "profile", "defaults", "rules"],
+  "properties": {
+    "version": { "type": "string" },
+    "profile": { "type": "string" },
+    "description": { "type": "string" },
+    "defaults": {
+      "type": "object",
+      "required": ["inbound", "outbound"],
+      "properties": {
+        "inbound": { "type": "string", "enum": ["allow", "block"] },
+        "outbound": { "type": "string", "enum": ["allow", "block"] },
+        "log_drops": { "type": "boolean" }
+      }
+    },
+    "thresholds": {
+      "type": "object",
+      "properties": {
+        "port_scan_unique_ports": { "type": "integer", "minimum": 3 },
+        "port_scan_window_sec": { "type": "integer", "minimum": 1 },
+        "syn_flood_pps": { "type": "integer", "minimum": 5 },
+        "brute_force_attempts": { "type": "integer", "minimum": 3 },
+        "auto_block_ttl_sec": { "type": "integer", "minimum": 30 }
+      }
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "action", "direction", "protocol"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "enabled": { "type": "boolean" },
+          "priority": { "type": "integer", "minimum": 1 },
+          "action": { "type": "string", "enum": ["allow", "block", "rate_limit"] },
+          "direction": { "type": "string", "enum": ["inbound", "outbound", "both"] },
+          "protocol": { "type": "string", "enum": ["any", "tcp", "udp", "icmp"] },
+          "src_cidr": { "type": "string" },
+          "dst_cidr": { "type": "string" },
+          "dst_port": { "type": ["integer", "string", "null"] },
+          "rate_limit_pps": { "type": "integer", "minimum": 1 },
+          "comment": { "type": "string" }
+        }
+      }
+    }
+  }
+}
