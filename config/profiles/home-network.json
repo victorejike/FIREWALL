@@ -1,0 +1,67 @@
+{
+  "version": "1.0.0",
+  "profile": "home-network",
+  "description": "Home Wi-Fi / LAN protection profile allowing trusted LAN services (mDNS, AirPlay, Plex, Samba inside RFC1918 subnets) while blocking external unsolicited access.",
+  "defaults": {
+    "inbound": "block",
+    "outbound": "allow",
+    "log_drops": true
+  },
+  "thresholds": {
+    "port_scan_unique_ports": 10,
+    "port_scan_window_sec": 10,
+    "syn_flood_pps": 120,
+    "brute_force_attempts": 8,
+    "auto_block_ttl_sec": 1800
+  },
+  "rules": [
+    {
+      "id": "home-allow-lan",
+      "name": "Allow Private Home LAN (192.168.0.0/16)",
+      "enabled": true,
+      "priority": 10,
+      "action": "allow",
+      "direction": "inbound",
+      "protocol": "any",
+      "src_cidr": "192.168.0.0/16",
+      "dst_port": null,
+      "comment": "Permit local printers, Chromecast, NAS, and smart-home LAN traffic"
+    },
+    {
+      "id": "home-allow-mdns",
+      "name": "Allow Local mDNS Discovery",
+      "enabled": true,
+      "priority": 20,
+      "action": "allow",
+      "direction": "both",
+      "protocol": "udp",
+      "src_cidr": "192.168.0.0/16",
+      "dst_port": 5353,
+      "comment": "Zero-conf device discovery inside home subnet"
+    },
+    {
+      "id": "home-block-upnp-wan",
+      "name": "Block External SSDP / UPnP Reflection",
+      "enabled": true,
+      "priority": 30,
+      "action": "block",
+      "direction": "inbound",
+      "protocol": "udp",
+      "src_cidr": "0.0.0.0/0",
+      "dst_port": 1900,
+      "comment": "Drop SSDP amplification scans from internet"
+    },
+    {
+      "id": "home-block-rdp-wan",
+      "name": "Block External RDP",
+      "enabled": true,
+      "priority": 35,
+      "action": "block",
+      "direction": "inbound",
+      "protocol": "tcp",
+      "src_cidr": "0.0.0.0/0",
+      "dst_port": 3389,
+      "comment": "Prevent external brute-force attacks against home desktops"
+    }
+  ]
+}
