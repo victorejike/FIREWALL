@@ -1,0 +1,80 @@
+{
+  "version": "1.0.0",
+  "profile": "home-lab",
+  "description": "Home lab / homelab profile tailored for Proxmox hosts, Docker bridges, WireGuard VPNs, and segmented VM subnets.",
+  "defaults": {
+    "inbound": "block",
+    "outbound": "allow",
+    "log_drops": true
+  },
+  "thresholds": {
+    "port_scan_unique_ports": 8,
+    "port_scan_window_sec": 10,
+    "syn_flood_pps": 200,
+    "brute_force_attempts": 6,
+    "auto_block_ttl_sec": 1200
+  },
+  "rules": [
+    {
+      "id": "lab-allow-mgmt-vlan",
+      "name": "Allow Lab Management VLAN (10.10.0.0/16)",
+      "enabled": true,
+      "priority": 10,
+      "action": "allow",
+      "direction": "inbound",
+      "protocol": "any",
+      "src_cidr": "10.10.0.0/16",
+      "dst_port": null,
+      "comment": "Trusted workstation and hypervisor management VLAN"
+    },
+    {
+      "id": "lab-allow-docker-bridge",
+      "name": "Allow Container Bridge Subnet (172.17.0.0/16)",
+      "enabled": true,
+      "priority": 15,
+      "action": "allow",
+      "direction": "both",
+      "protocol": "any",
+      "src_cidr": "172.17.0.0/16",
+      "dst_port": null,
+      "comment": "Permit inter-container communication on local bridge"
+    },
+    {
+      "id": "lab-allow-wireguard",
+      "name": "Allow WireGuard VPN",
+      "enabled": true,
+      "priority": 20,
+      "action": "allow",
+      "direction": "inbound",
+      "protocol": "udp",
+      "src_cidr": "0.0.0.0/0",
+      "dst_port": 51820,
+      "comment": "Secure encrypted remote tunnel into home lab"
+    },
+    {
+      "id": "lab-allow-proxmox-ui",
+      "name": "Allow Proxmox Web Console from Lab VLAN",
+      "enabled": true,
+      "priority": 25,
+      "action": "allow",
+      "direction": "inbound",
+      "protocol": "tcp",
+      "src_cidr": "10.10.0.0/16",
+      "dst_port": 8006,
+      "comment": "Restrict hypervisor web UI strictly to lab subnet"
+    },
+    {
+      "id": "lab-rate-limit-ssh",
+      "name": "Rate-Limit Lab SSH Jump Host",
+      "enabled": true,
+      "priority": 30,
+      "action": "rate_limit",
+      "direction": "inbound",
+      "protocol": "tcp",
+      "src_cidr": "0.0.0.0/0",
+      "dst_port": 22,
+      "rate_limit_pps": 5,
+      "comment": "Throttle external SSH probes against bastion node"
+    }
+  ]
+}
