@@ -1,0 +1,79 @@
+{
+  "version": "1.0.0",
+  "profile": "app-server",
+  "description": "Web application and API project server profile allowing HTTP/HTTPS traffic while shielding database ports from public access.",
+  "defaults": {
+    "inbound": "block",
+    "outbound": "allow",
+    "log_drops": true
+  },
+  "thresholds": {
+    "port_scan_unique_ports": 10,
+    "port_scan_window_sec": 10,
+    "syn_flood_pps": 250,
+    "brute_force_attempts": 10,
+    "auto_block_ttl_sec": 1800
+  },
+  "rules": [
+    {
+      "id": "app-allow-http",
+      "name": "Allow HTTP Redirects",
+      "enabled": true,
+      "priority": 10,
+      "action": "allow",
+      "direction": "inbound",
+      "protocol": "tcp",
+      "src_cidr": "0.0.0.0/0",
+      "dst_port": 80,
+      "comment": "Public HTTP endpoint for ACME challenges and HTTPS upgrade"
+    },
+    {
+      "id": "app-allow-https",
+      "name": "Allow HTTPS API Traffic",
+      "enabled": true,
+      "priority": 15,
+      "action": "allow",
+      "direction": "inbound",
+      "protocol": "tcp",
+      "src_cidr": "0.0.0.0/0",
+      "dst_port": 443,
+      "comment": "Primary production application TLS port"
+    },
+    {
+      "id": "app-block-postgres-wan",
+      "name": "Block External PostgreSQL",
+      "enabled": true,
+      "priority": 20,
+      "action": "block",
+      "direction": "inbound",
+      "protocol": "tcp",
+      "src_cidr": "0.0.0.0/0",
+      "dst_port": 5432,
+      "comment": "Keep database sockets private to internal VPC/localhost"
+    },
+    {
+      "id": "app-block-redis-wan",
+      "name": "Block External Redis",
+      "enabled": true,
+      "priority": 25,
+      "action": "block",
+      "direction": "inbound",
+      "protocol": "tcp",
+      "src_cidr": "0.0.0.0/0",
+      "dst_port": 6379,
+      "comment": "Protect Redis cache from public exposure"
+    },
+    {
+      "id": "app-block-mongo-wan",
+      "name": "Block External MongoDB",
+      "enabled": true,
+      "priority": 30,
+      "action": "block",
+      "direction": "inbound",
+      "protocol": "tcp",
+      "src_cidr": "0.0.0.0/0",
+      "dst_port": 27017,
+      "comment": "Prevent direct internet access to MongoDB cluster"
+    }
+  ]
+}
