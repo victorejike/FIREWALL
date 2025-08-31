@@ -1,0 +1,55 @@
+{
+  "version": "1.0.0",
+  "profile": "strict-lockdown",
+  "description": "Emergency containment profile blocking all unsolicited inbound connections and restricting outbound traffic to DNS/HTTPS.",
+  "defaults": {
+    "inbound": "block",
+    "outbound": "block",
+    "log_drops": true
+  },
+  "thresholds": {
+    "port_scan_unique_ports": 5,
+    "port_scan_window_sec": 10,
+    "syn_flood_pps": 60,
+    "brute_force_attempts": 3,
+    "auto_block_ttl_sec": 3600
+  },
+  "rules": [
+    {
+      "id": "lockdown-loopback",
+      "name": "Allow Loopback Only",
+      "enabled": true,
+      "priority": 5,
+      "action": "allow",
+      "direction": "both",
+      "protocol": "any",
+      "src_cidr": "127.0.0.0/8",
+      "dst_port": null,
+      "comment": "Preserve local IPC socket health"
+    },
+    {
+      "id": "lockdown-allow-dns-out",
+      "name": "Allow Outbound DNS",
+      "enabled": true,
+      "priority": 10,
+      "action": "allow",
+      "direction": "outbound",
+      "protocol": "udp",
+      "dst_cidr": "0.0.0.0/0",
+      "dst_port": 53,
+      "comment": "Minimum DNS resolution needed during incident response"
+    },
+    {
+      "id": "lockdown-allow-https-out",
+      "name": "Allow Outbound HTTPS Updates",
+      "enabled": true,
+      "priority": 15,
+      "action": "allow",
+      "direction": "outbound",
+      "protocol": "tcp",
+      "dst_cidr": "0.0.0.0/0",
+      "dst_port": 443,
+      "comment": "Allow package patches and telemetry reporting"
+    }
+  ]
+}
