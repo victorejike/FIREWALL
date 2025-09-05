@@ -63,10 +63,30 @@ bool parse_ethernet_ipv4_packet(
   out.dst_ip = format_ipv4(ip + 16);
 
   uint8_t proto_num = ip[9];
-  if (proto_num == 6) out.protocol = Protocol::TCP;
-  else if (proto_num == 17) out.protocol = Protocol::UDP;
-  else if (proto_num == 1) out.protocol = Protocol::ICMP;
-  else out.protocol = Protocol::Unknown;
+  const uint8_t* l4 = ip + ihl;
+  size_t l4_avail = ip_avail - ihl;
+
+  if (proto_num == 6) {
+    out.protocol = Protocol::TCP;
+    if (l4_avail < 20) return false;
+    out.src_port = read_u16_be(l4);
+    out.dst_port = read_u16_be(l4 + 2);
+    uint8_t data_offset = static_cast<uint8_t>(((l4[12] >> 4) & 0x0F) * 4);
+    if (data_offset < 20 || l4_avail < data_offset) return false;
+    uint8_t flags = l4[13];
+    out.tcp_flags.fin = (flags & 0x01) != 0;
+    out.tcp_flags.syn = (flags & 0x02) != 0;
+    out.tcp_flags.rst = (flags & 0x04) != 0;
+    out.tcp_flags.psh = (flags & 0x08) != 0;
+    out.tcp_flags.ack = (flags & 0x10) != 0;
+    out.tcp_flags.urg = (flags & 0x20) != 0;
+  } else if (proto_num == 17) {
+    out.protocol = Protocol::UDP;
+  } else if (proto_num == 1) {
+    out.protocol = Protocol::ICMP;
+  } else {
+    out.protocol = Protocol::Unknown;
+  }
 
   return true;
 }
