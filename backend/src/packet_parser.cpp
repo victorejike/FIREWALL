@@ -82,8 +82,14 @@ bool parse_ethernet_ipv4_packet(
     out.tcp_flags.urg = (flags & 0x20) != 0;
   } else if (proto_num == 17) {
     out.protocol = Protocol::UDP;
+    if (l4_avail < 8) return false;
+    out.src_port = read_u16_be(l4);
+    out.dst_port = read_u16_be(l4 + 2);
   } else if (proto_num == 1) {
     out.protocol = Protocol::ICMP;
+    if (l4_avail < 4) return false;
+    out.icmp_type = l4[0];
+    out.icmp_code = l4[1];
   } else {
     out.protocol = Protocol::Unknown;
   }
