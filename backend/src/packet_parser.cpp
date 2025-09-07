@@ -97,4 +97,22 @@ bool parse_ethernet_ipv4_packet(
   return true;
 }
 
+std::string packet_to_json(const PacketMeta& meta, bool blocked) {
+  std::ostringstream oss;
+  oss << "{"
+      << "\"timestamp_ms\":" << meta.timestamp_ms << ","
+      << "\"src_ip\":\"" << meta.src_ip << "\","
+      << "\"dst_ip\":\"" << meta.dst_ip << "\","
+      << "\"src_port\":" << meta.src_port << ","
+      << "\"dst_port\":" << meta.dst_port << ","
+      << "\"protocol\":\"" << protocol_to_string(meta.protocol) << "\","
+      << "\"length\":" << meta.length << ","
+      << "\"ttl\":" << static_cast<unsigned>(meta.ttl) << ","
+      << "\"syn\":" << (meta.tcp_flags.syn ? "true" : "false") << ","
+      << "\"ack\":" << (meta.tcp_flags.ack ? "true" : "false") << ","
+      << "\"blocked\":" << (blocked ? "true" : "false")
+      << "}";
+  return oss.str();
+}
+
 } // namespace firewall
