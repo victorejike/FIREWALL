@@ -5,11 +5,20 @@
 #include "rule_cache.hpp"
 #include "synthetic_feed.hpp"
 #include <chrono>
+#include <csignal>
 #include <cstdlib>
 #include <iostream>
 #include <string>
 
 namespace {
+
+firewall::LiveCapture* g_active_capture = nullptr;
+
+void handle_signal(int /*sig*/) {
+  if (g_active_capture) {
+    g_active_capture->request_stop();
+  }
+}
 
 uint64_t now_ms() {
   return static_cast<uint64_t>(
@@ -89,7 +98,11 @@ int main(int argc, char* argv[]) {
       std::cerr << "Live capture unavailable (" << live.last_error() << ").\n";
       return 1;
     }
+    g_active_capture = &live;
+    std::signal(SIGINT, handle_signal);
+    std::signal(SIGTERM, handle_signal);
     live.capture_loop(handle_frame, max_packets);
+    g_active_capture = nullptr;
   } else {
     auto batch = firewall::generate_demo_batch();
     size_t count = 0;
@@ -99,6 +112,13 @@ int main(int argc, char* argv[]) {
       if (max_packets > 0 && count >= max_packets) break;
     }
   }
+
+  std::cerr << "[firewall_capture] packets=" << stats.total_packets
+            << " tcp=" << stats.tcp_packets
+            << " udp=" << stats.udp_packets
+            << " icmp=" << stats.icmp_packets
+            << " blocked=" << stats.blocked_packets
+            << " malformed=" << stats.malformed_packets << '\n';
 
   return 0;
 }
