@@ -39,7 +39,20 @@ int main(int argc, char* argv[]) {
 
   for (int i = 1; i < argc; ++i) {
     std::string arg = argv[i];
-    if (arg == "--mode" && i + 1 < argc) mode = argv[++i];
+    if (arg == "--help" || arg == "-h") {
+      std::cout << "Usage: firewall_capture [--mode demo|pcap|live] [--iface eth0] "
+                   "[--pcap file.pcap] [--blocklist ips.txt] [--max-packets N] "
+                   "[--json|--text] [--self-test]\n";
+      return 0;
+    } else if (arg == "--self-test") {
+      auto batch = firewall::generate_demo_batch();
+      firewall::PacketMeta probe{};
+      if (batch.empty() || !firewall::parse_ethernet_ipv4_packet(batch[0].data(), batch[0].size(), 1000, probe)) {
+        return 2;
+      }
+      std::cout << "{\"status\":\"ok\",\"parser\":\"ready\"}\n";
+      return 0;
+    } else if (arg == "--mode" && i + 1 < argc) mode = argv[++i];
     else if (arg == "--iface" && i + 1 < argc) iface = argv[++i];
     else if (arg == "--pcap" && i + 1 < argc) pcap_path = argv[++i];
     else if (arg == "--blocklist" && i + 1 < argc) blocklist_path = argv[++i];
