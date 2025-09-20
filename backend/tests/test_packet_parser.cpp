@@ -1,0 +1,43 @@
+#include "flow_tracker.hpp"
+#include "packet_parser.hpp"
+#include "rule_cache.hpp"
+#include "synthetic_feed.hpp"
+#include <cassert>
+#include <iostream>
+#include <vector>
+
+using namespace firewall;
+
+int main() {
+  // 1. Parse TCP SYN frame
+  auto tcp_frame = build_ipv4_tcp_frame({192, 168, 1, 50}, {10, 0, 0, 1}, 54321, 443, 0x02);
+  PacketMeta meta{};
+  assert(parse_ethernet_ipv4_packet(tcp_frame.data(), tcp_frame.size(), 1000, meta));
+  assert(meta.src_ip == "192.168.1.50");
+  assert(meta.dst_ip == "10.0.0.1");
+  assert(meta.protocol == Protocol::TCP);
+  assert(meta.src_port == 54321);
+  assert(meta.dst_port == 443);
+  assert(meta.tcp_flags.syn == true);
+  assert(meta.tcp_flags.ack == false);
+
+  // 2. Parse UDP DNS frame
+  auto udp_frame = build_ipv4_udp_frame({10, 0, 0, 8}, {1, 1, 1, 1}, 60123, 53);
+  assert(parse_ethernet_ipv4_packet(udp_frame.data(), udp_frame.size(), 1100, meta));
+  assert(meta.protocol == Protocol::UDP);
+  assert(meta.dst_port == 53);
+
+  // 3. Parse ICMP Echo Request frame
+  auto icmp_frame = build_ipv4_icmp_frame({10, 0, 0, 9}, {10, 0, 0, 1}, 8, 0);
+  assert(parse_ethernet_ipv4_packet(icmp_frame.data(), icmp_frame.size(), 1200, meta));
+  assert(meta.protocol == Protocol::ICMP);
+  assert(meta.icmp_type == 8);
+  assert(meta.icmp_code == 0);
+
+  // 4. Reject truncated buffer safely
+  std::vector<uint8_t> short_buf(20, 0);
+  assert(!parse_ethernet_ipv4_packet(short_buf.data(), short_buf.size(), 1300, meta));
+
+  std::cout << "test_packet_parser passed.\n";
+  return 0;
+}
