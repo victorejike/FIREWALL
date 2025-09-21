@@ -38,6 +38,23 @@ int main() {
   std::vector<uint8_t> short_buf(20, 0);
   assert(!parse_ethernet_ipv4_packet(short_buf.data(), short_buf.size(), 1300, meta));
 
+  // 5. FlowTracker sliding window & port scan tracking
+  FlowTracker tracker(5000);
+  HostActivitySummary s1{};
+  for (uint16_t p = 20; p < 25; ++p) {
+    PacketMeta probe{};
+    probe.src_ip = "203.0.113.9";
+    probe.dst_port = p;
+    probe.protocol = Protocol::TCP;
+    probe.tcp_flags.syn = true;
+    probe.length = 64;
+    probe.timestamp_ms = 10000 + p;
+    s1 = tracker.record(probe);
+  }
+  assert(s1.packets_in_window == 5);
+  assert(s1.syn_packets_in_window == 5);
+  assert(s1.unique_dst_ports == 5);
+
   std::cout << "test_packet_parser passed.\n";
   return 0;
 }
