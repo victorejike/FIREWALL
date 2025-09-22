@@ -55,6 +55,18 @@ int main() {
   assert(s1.syn_packets_in_window == 5);
   assert(s1.unique_dst_ports == 5);
 
+  // 6. RuleCache IP/port filtering and JSON serialization
+  RuleCache cache;
+  cache.block_ip("198.51.100.44");
+  cache.block_port(23);
+  assert(cache.is_blocked("198.51.100.44", 443) == true);
+  assert(cache.is_blocked("10.0.0.5", 23) == true);
+  cache.allow_ip("198.51.100.44");
+  assert(cache.is_blocked("198.51.100.44", 23) == false);
+
+  std::string json_line = packet_to_json(meta, true);
+  assert(json_line.find("\"blocked\":true") != std::string::npos);
+
   std::cout << "test_packet_parser passed.\n";
   return 0;
 }
