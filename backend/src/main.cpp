@@ -1,5 +1,6 @@
 #include "flow_tracker.hpp"
 #include "live_capture.hpp"
+#include "metrics_exporter.hpp"
 #include "packet_parser.hpp"
 #include "pcap_reader.hpp"
 #include "rule_cache.hpp"
@@ -36,13 +37,14 @@ int main(int argc, char* argv[]) {
   std::string blocklist_path;
   size_t max_packets = 0;
   bool json_output = true;
+  std::string metrics_format = "none";
 
   for (int i = 1; i < argc; ++i) {
     std::string arg = argv[i];
     if (arg == "--help" || arg == "-h") {
       std::cout << "Usage: firewall_capture [--mode demo|pcap|live] [--iface eth0] "
                    "[--pcap file.pcap] [--blocklist ips.txt] [--max-packets N] "
-                   "[--json|--text] [--self-test]\n";
+                   "[--json|--text] [--metrics-format none|json|prom] [--self-test]\n";
       return 0;
     } else if (arg == "--self-test") {
       auto batch = firewall::generate_demo_batch();
@@ -57,6 +59,7 @@ int main(int argc, char* argv[]) {
     else if (arg == "--pcap" && i + 1 < argc) pcap_path = argv[++i];
     else if (arg == "--blocklist" && i + 1 < argc) blocklist_path = argv[++i];
     else if (arg == "--max-packets" && i + 1 < argc) max_packets = static_cast<size_t>(std::strtoull(argv[++i], nullptr, 10));
+    else if (arg == "--metrics-format" && i + 1 < argc) metrics_format = argv[++i];
     else if (arg == "--text") json_output = false;
     else if (arg == "--json") json_output = true;
   }
@@ -132,6 +135,12 @@ int main(int argc, char* argv[]) {
             << " icmp=" << stats.icmp_packets
             << " blocked=" << stats.blocked_packets
             << " malformed=" << stats.malformed_packets << '\n';
+
+  if (metrics_format == "json") {
+    std::cerr << firewall::MetricsExporter::to_json(stats) << '\n';
+  } else if (metrics_format == "prom") {
+    std::cerr << firewall::MetricsExporter::to_prometheus(stats);
+  }
 
   return 0;
 }
