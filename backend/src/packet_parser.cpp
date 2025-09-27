@@ -108,6 +108,7 @@ std::string packet_to_json(const PacketMeta& meta, bool blocked) {
       << "\"protocol\":\"" << protocol_to_string(meta.protocol) << "\","
       << "\"length\":" << meta.length << ","
       << "\"ttl\":" << static_cast<unsigned>(meta.ttl) << ","
+      << "\"vlan_id\":" << meta.vlan_id << ","
       << "\"syn\":" << (meta.tcp_flags.syn ? "true" : "false") << ","
       << "\"ack\":" << (meta.tcp_flags.ack ? "true" : "false") << ","
       << "\"blocked\":" << (blocked ? "true" : "false")

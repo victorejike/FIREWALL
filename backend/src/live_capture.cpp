@@ -29,6 +29,11 @@ bool LiveCapture::open(const std::string& interface_name) {
   }
 
   if (!interface_name.empty()) {
+    if (interface_name.size() >= IFNAMSIZ) {
+      last_error_ = "Interface name exceeds IFNAMSIZ limit: " + interface_name;
+      ::close(fd);
+      return false;
+    }
     unsigned int if_idx = ::if_nametoindex(interface_name.c_str());
     if (if_idx == 0) {
       last_error_ = "Unknown network interface: " + interface_name;
