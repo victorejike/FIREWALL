@@ -43,6 +43,17 @@ bool parse_ethernet_ipv4_packet(
 
   size_t l2_offset = 14;
   uint16_t ethertype = read_u16_be(data + 12);
+  bool has_vlan = false;
+  uint16_t vlan_id = 0;
+
+  if (ethertype == 0x8100) {
+    if (length < 18 + 20) return false;
+    has_vlan = true;
+    vlan_id = static_cast<uint16_t>(read_u16_be(data + 14) & 0x0FFFU);
+    ethertype = read_u16_be(data + 16);
+    l2_offset = 18;
+  }
+
   if (ethertype != 0x0800) {
     return false;
   }
@@ -56,6 +67,8 @@ bool parse_ethernet_ipv4_packet(
   if (version != 4 || ihl < 20 || ip_avail < ihl) return false;
 
   out = PacketMeta{};
+  out.has_vlan = has_vlan;
+  out.vlan_id = vlan_id;
   out.timestamp_ms = timestamp_ms;
   out.length = static_cast<uint16_t>(length > 65535 ? 65535 : length);
   out.ttl = ip[8];
