@@ -1,4 +1,5 @@
 #include "flow_tracker.hpp"
+#include "metrics_exporter.hpp"
 #include "packet_parser.hpp"
 #include "rule_cache.hpp"
 #include "synthetic_feed.hpp"
@@ -66,6 +67,27 @@ int main() {
 
   std::string json_line = packet_to_json(meta, true);
   assert(json_line.find("\"blocked\":true") != std::string::npos);
+
+  // 7. 802.1Q VLAN unwrap & MetricsExporter checks
+  std::vector<uint8_t> vlan_frame;
+  vlan_frame.insert(vlan_frame.end(), tcp_frame.begin(), tcp_frame.begin() + 12);
+  vlan_frame.push_back(0x81);
+  vlan_frame.push_back(0x00);
+  vlan_frame.push_back(0x00);
+  vlan_frame.push_back(42); // VLAN ID 42
+  vlan_frame.insert(vlan_frame.end(), tcp_frame.begin() + 12, tcp_frame.end());
+
+  PacketMeta vlan_meta{};
+  assert(parse_ethernet_ipv4_packet(vlan_frame.data(), vlan_frame.size(), 1400, vlan_meta));
+  assert(vlan_meta.has_vlan == true);
+  assert(vlan_meta.vlan_id == 42);
+  assert(vlan_meta.dst_port == 443);
+
+  EngineStats stats{};
+  stats.total_packets = 5;
+  stats.blocked_packets = 1;
+  assert(MetricsExporter::to_json(stats).find("\"total_packets\":5") != std::string::npos);
+  assert(MetricsExporter::to_prometheus(stats).find("firewall_packets_blocked_total 1") != std::string::npos);
 
   std::cout << "test_packet_parser passed.\n";
   return 0;
