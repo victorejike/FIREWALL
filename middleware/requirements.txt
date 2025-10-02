@@ -1,0 +1,5 @@
+# Core firewall middleware runs on Python 3.8+ standard library (sqlite3, ipaddress, http.server)
+# with zero mandatory third-party packages.
+#
+# Optional development / test runner:
+# pytest>=7.4.0
