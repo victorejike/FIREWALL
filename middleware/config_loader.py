@@ -90,3 +90,26 @@ def load_profile(profile_name: str, config_dir: Path = DEFAULT_CONFIG_DIR) -> Di
     if clean == "default":
         return load_ruleset(config_dir / "firewall_rules.json")
     return load_ruleset(config_dir / "profiles" / f"{clean}.json")
+
+
+def list_profiles(config_dir: Path = DEFAULT_CONFIG_DIR) -> List[str]:
+    """Lists available firewall profile names sorted alphabetically."""
+    profiles = ["default"]
+    profiles_dir = config_dir / "profiles"
+    if profiles_dir.is_dir():
+        for entry in sorted(profiles_dir.glob("*.json")):
+            profiles.append(entry.stem)
+    return profiles
+
+
+def save_ruleset(path: Path, data: Dict[str, Any]) -> Path:
+    """Validates and atomically writes a ruleset config to disk."""
+    validated = validate_ruleset(data)
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = target.with_suffix(".tmp")
+    with tmp_path.open("w", encoding="utf-8") as fh:
+        json.dump(validated, fh, indent=2)
+        fh.write("\n")
+    tmp_path.replace(target)
+    return target
