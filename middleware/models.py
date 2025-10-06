@@ -1,6 +1,7 @@
 """Core domain data models for firewall evaluation, telemetry events, and IDS alerts."""
 
 from dataclasses import asdict, dataclass, field
+import ipaddress
 from typing import Any, Dict, Optional
 
 
@@ -112,3 +113,43 @@ class SecurityAlert:
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
+
+
+def cidr_matches(cidr: Optional[str], ip_str: str) -> bool:
+    """Returns True if cidr is empty/wildcard or contains the given IP address."""
+    if not cidr or cidr in ("0.0.0.0/0", "::/0", "*"):
+        return True
+    try:
+        net = ipaddress.ip_network(str(cidr), strict=False)
+        addr = ipaddress.ip_address(str(ip_str))
+        return addr in net
+    except ValueError:
+        return False
+
+
+def port_matches(rule_port: Any, packet_port: int) -> bool:
+    """Supports exact int, range '8000-8010', CSV '80,443', or None wildcard."""
+    if rule_port is None or rule_port == "":
+        return True
+    if isinstance(rule_port, int):
+        return packet_port == rule_port
+
+    text = str(rule_port).strip()
+    if not text:
+        return True
+    for part in text.split(","):
+        token = part.strip()
+        if "-" in token:
+            start_s, end_s = token.split("-", 1)
+            try:
+                if int(start_s) <= packet_port <= int(end_s):
+                    return True
+            except ValueError:
+                continue
+        else:
+            try:
+                if packet_port == int(token):
+                    return True
+            except ValueError:
+                continue
+    return False
