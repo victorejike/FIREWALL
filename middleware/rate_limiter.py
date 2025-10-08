@@ -34,3 +34,21 @@ class SlidingRateLimiter:
         while bucket and bucket[0] <= cutoff:
             bucket.popleft()
         return len(bucket)
+
+    def prune_stale(self, now_ms: int) -> int:
+        """Removes expired buckets to bound memory usage; returns removed key count."""
+        cutoff = now_ms - self.window_ms
+        stale = [
+            key
+            for key, bucket in self._buckets.items()
+            if not bucket or bucket[-1] <= cutoff
+        ]
+        for key in stale:
+            del self._buckets[key]
+        return len(stale)
+
+    def tracked_key_count(self) -> int:
+        return len(self._buckets)
+
+    def clear(self) -> None:
+        self._buckets.clear()
