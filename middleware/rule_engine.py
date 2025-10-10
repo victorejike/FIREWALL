@@ -1,6 +1,6 @@
 """Ordered firewall policy engine evaluating PacketEvents against active rules."""
 
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 from .models import (
     PacketEvent,
     Rule,
@@ -26,6 +26,32 @@ class FirewallRuleEngine:
             key=lambda r: r.priority,
         )
         self.rate_limiter = SlidingRateLimiter(window_ms=1000)
+        self._bans: Dict[str, Dict[str, Any]] = {}
+
+    def ban_ip(
+        self,
+        ip: str,
+        now_ms: int,
+        ttl_sec: Optional[int] = None,
+        reason: str = "Automated IDS mitigation",
+    ) -> None:
+        ttl = int(ttl_sec if ttl_sec is not None else self.thresholds.auto_block_ttl_sec)
+        expires_at = now_ms + max(1, ttl) * 1000
+        self._bans[ip] = {
+            "ip": ip,
+            "reason": reason,
+            "banned_at_ms": now_ms,
+            "expires_at_ms": expires_at,
+        }
+
+    def unban_ip(self, ip: str) -> bool:
+        return self._bans.pop(ip, None) is not None
+
+    def active_bans(self, now_ms: int) -> List[Dict[str, Any]]:
+        expired = [ip for ip, info in self._bans.items() if info["expires_at_ms"] <= now_ms]
+        for ip in expired:
+            del self._bans[ip]
+        return list(self._bans.values())
 
     def _rule_matches(self, rule: Rule, event: PacketEvent) -> bool:
         if not rule.enabled:
@@ -44,6 +70,16 @@ class FirewallRuleEngine:
 
     def evaluate(self, event: PacketEvent) -> RuleDecision:
         """Evaluates an incoming/outgoing packet event and returns an actionable decision."""
+        ban = self._bans.get(event.src_ip)
+        if ban:
+            if ban["expires_at_ms"] > event.timestamp_ms:
+                return RuleDecision(
+                    action="block",
+                    matched_rule_id="dynamic-ids-ban",
+                    reason=ban["reason"],
+                )
+            del self._bans[event.src_ip]
+
         for rule in self.rules:
             if not self._rule_matches(rule, event):
                 continue
