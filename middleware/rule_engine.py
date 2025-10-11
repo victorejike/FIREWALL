@@ -53,6 +53,42 @@ class FirewallRuleEngine:
             del self._bans[ip]
         return list(self._bans.values())
 
+    def add_rule(self, rule: Rule) -> None:
+        self.rules = [r for r in self.rules if r.id != rule.id]
+        self.rules.append(rule)
+        self.rules.sort(key=lambda r: r.priority)
+
+    def remove_rule(self, rule_id: str) -> bool:
+        before = len(self.rules)
+        self.rules = [r for r in self.rules if r.id != rule_id]
+        return len(self.rules) < before
+
+    def toggle_rule(self, rule_id: str, enabled: Optional[bool] = None) -> Optional[Rule]:
+        for rule in self.rules:
+            if rule.id == rule_id:
+                rule.enabled = (not rule.enabled) if enabled is None else bool(enabled)
+                return rule
+        return None
+
+    def export_ruleset(self) -> Dict[str, Any]:
+        return {
+            "version": "1.0.0",
+            "profile": self.profile,
+            "defaults": {
+                "inbound": self.default_inbound,
+                "outbound": self.default_outbound,
+                "log_drops": True,
+            },
+            "thresholds": {
+                "port_scan_unique_ports": self.thresholds.port_scan_unique_ports,
+                "port_scan_window_sec": self.thresholds.port_scan_window_sec,
+                "syn_flood_pps": self.thresholds.syn_flood_pps,
+                "brute_force_attempts": self.thresholds.brute_force_attempts,
+                "auto_block_ttl_sec": self.thresholds.auto_block_ttl_sec,
+            },
+            "rules": [r.to_dict() for r in self.rules],
+        }
+
     def _rule_matches(self, rule: Rule, event: PacketEvent) -> bool:
         if not rule.enabled:
             return False
