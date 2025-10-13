@@ -5,6 +5,7 @@ from pathlib import Path
 import sqlite3
 import threading
 from typing import Any, Dict, List, Optional
+from .models import PacketEvent, RuleDecision, SecurityAlert
 
 
 class FirewallStorage:
@@ -78,3 +79,62 @@ class FirewallStorage:
     def close(self) -> None:
         with self._lock:
             self._conn.close()
+
+    def record_event(self, event: PacketEvent, decision: RuleDecision) -> int:
+        with self._lock:
+            cur = self._conn.execute(
+                """
+                INSERT INTO packet_events (
+                    timestamp_ms, src_ip, dst_ip, protocol, src_port, dst_port,
+                    length, direction, action, matched_rule_id, reason
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    event.timestamp_ms,
+                    event.src_ip,
+                    event.dst_ip,
+                    event.protocol,
+                    event.src_port,
+                    event.dst_port,
+                    event.length,
+                    event.direction,
+                    decision.action,
+                    decision.matched_rule_id,
+                    decision.reason,
+                ),
+            )
+            self._conn.commit()
+            return int(cur.lastrowid)
+
+    def list_events(
+        self,
+        limit: int = 50,
+        offset: int = 0,
+        action: Optional[str] = None,
+        src_ip: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        clauses = []
+        params: List[Any] = []
+        if action in ("allow", "block"):
+            clauses.append("action = ?")
+            params.append(action)
+        if src_ip:
+            clauses.append("src_ip = ?")
+            params.append(src_ip)
+
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        safe_limit = min(500, max(1, int(limit)))
+        safe_offset = max(0, int(offset))
+        params.extend([safe_limit, safe_offset])
+
+        with self._lock:
+            rows = self._conn.execute(
+                f"""
+                SELECT * FROM packet_events
+                {where}
+                ORDER BY timestamp_ms DESC, id DESC
+                LIMIT ? OFFSET ?
+                """,
+                params,
+            ).fetchall()
+        return [dict(r) for r in rows]
