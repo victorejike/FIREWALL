@@ -138,3 +138,59 @@ class FirewallStorage:
                 params,
             ).fetchall()
         return [dict(r) for r in rows]
+
+    def record_alert(self, alert: SecurityAlert) -> int:
+        with self._lock:
+            cur = self._conn.execute(
+                """
+                INSERT INTO security_alerts (
+                    timestamp_ms, severity, category, src_ip, summary,
+                    auto_blocked, acknowledged, details_json
+                ) VALUES (?, ?, ?, ?, ?, ?, 0, ?)
+                """,
+                (
+                    alert.timestamp_ms,
+                    alert.severity,
+                    alert.category,
+                    alert.src_ip,
+                    alert.summary,
+                    1 if alert.auto_blocked else 0,
+                    json.dumps(alert.details or {}),
+                ),
+            )
+            self._conn.commit()
+            return int(cur.lastrowid)
+
+    def acknowledge_alert(self, alert_id: int) -> bool:
+        with self._lock:
+            cur = self._conn.execute(
+                "UPDATE security_alerts SET acknowledged = 1 WHERE id = ?",
+                (int(alert_id),),
+            )
+            self._conn.commit()
+            return cur.rowcount > 0
+
+    def list_alerts(self, limit: int = 50, include_ack: bool = True) -> List[Dict[str, Any]]:
+        safe_limit = min(500, max(1, int(limit)))
+        where = "" if include_ack else "WHERE acknowledged = 0"
+        with self._lock:
+            rows = self._conn.execute(
+                f"""
+                SELECT * FROM security_alerts
+                {where}
+                ORDER BY timestamp_ms DESC, id DESC
+                LIMIT ?
+                """,
+                (safe_limit,),
+            ).fetchall()
+        result = []
+        for row in rows:
+            item = dict(row)
+            item["auto_blocked"] = bool(item["auto_blocked"])
+            item["acknowledged"] = bool(item["acknowledged"])
+            try:
+                item["details"] = json.loads(item.pop("details_json") or "{}")
+            except json.JSONDecodeError:
+                item["details"] = {}
+            result.append(item)
+        return result
