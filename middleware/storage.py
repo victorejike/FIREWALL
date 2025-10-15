@@ -194,3 +194,50 @@ class FirewallStorage:
                 item["details"] = {}
             result.append(item)
         return result
+
+    def record_audit(self, timestamp_ms: int, actor: str, action: str, target: str, details: str = "") -> int:
+        with self._lock:
+            cur = self._conn.execute(
+                """
+                INSERT INTO audit_log (timestamp_ms, actor, action, target, details)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (timestamp_ms, actor, action, target, details),
+            )
+            self._conn.commit()
+            return int(cur.lastrowid)
+
+    def get_traffic_summary(self) -> Dict[str, Any]:
+        with self._lock:
+            row = self._conn.execute(
+                """
+                SELECT
+                    COUNT(*) AS total_events,
+                    COALESCE(SUM(CASE WHEN action = 'allow' THEN 1 ELSE 0 END), 0) AS allowed_events,
+                    COALESCE(SUM(CASE WHEN action = 'block' THEN 1 ELSE 0 END), 0) AS blocked_events,
+                    COALESCE(SUM(length), 0) AS total_bytes
+                FROM packet_events
+                """
+            ).fetchone()
+            alert_row = self._conn.execute(
+                "SELECT COUNT(*) AS unack_alerts FROM security_alerts WHERE acknowledged = 0"
+            ).fetchone()
+        summary = dict(row)
+        summary["unacknowledged_alerts"] = int(alert_row["unack_alerts"])
+        return summary
+
+    def top_blocked_sources(self, limit: int = 10) -> List[Dict[str, Any]]:
+        safe_limit = min(100, max(1, int(limit)))
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT src_ip, COUNT(*) AS blocked_count
+                FROM packet_events
+                WHERE action = 'block'
+                GROUP BY src_ip
+                ORDER BY blocked_count DESC
+                LIMIT ?
+                """,
+                (safe_limit,),
+            ).fetchall()
+        return [dict(r) for r in rows]
