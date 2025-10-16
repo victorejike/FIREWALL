@@ -241,3 +241,43 @@ class FirewallStorage:
                 (safe_limit,),
             ).fetchall()
         return [dict(r) for r in rows]
+
+    def save_ban(self, ip: str, reason: str, banned_at_ms: int, expires_at_ms: int) -> None:
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT OR REPLACE INTO dynamic_bans (ip, reason, banned_at_ms, expires_at_ms)
+                VALUES (?, ?, ?, ?)
+                """,
+                (ip, reason, banned_at_ms, expires_at_ms),
+            )
+            self._conn.commit()
+
+    def remove_ban(self, ip: str) -> bool:
+        with self._lock:
+            cur = self._conn.execute("DELETE FROM dynamic_bans WHERE ip = ?", (ip,))
+            self._conn.commit()
+            return cur.rowcount > 0
+
+    def list_active_bans(self, now_ms: int) -> List[Dict[str, Any]]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM dynamic_bans WHERE expires_at_ms > ? ORDER BY banned_at_ms DESC",
+                (now_ms,),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def purge_expired_bans(self, now_ms: int) -> int:
+        with self._lock:
+            cur = self._conn.execute("DELETE FROM dynamic_bans WHERE expires_at_ms <= ?", (now_ms,))
+            self._conn.commit()
+            return int(cur.rowcount)
+
+    def list_audit_log(self, limit: int = 50) -> List[Dict[str, Any]]:
+        safe_limit = min(500, max(1, int(limit)))
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM audit_log ORDER BY timestamp_ms DESC, id DESC LIMIT ?",
+                (safe_limit,),
+            ).fetchall()
+        return [dict(r) for r in rows]
