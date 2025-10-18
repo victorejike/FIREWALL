@@ -11,13 +11,15 @@ class IntrusionDetector:
     def __init__(self, thresholds: Optional[ThresholdConfig] = None) -> None:
         self.thresholds = thresholds or ThresholdConfig()
         self._port_hits: Dict[str, Deque[Tuple[int, int]]] = {}
+        self._syn_hits: Dict[str, Deque[int]] = {}
 
     def inspect(self, event: PacketEvent) -> List[SecurityAlert]:
         """Inspects a PacketEvent and returns any triggered SecurityAlert objects."""
         alerts: List[SecurityAlert] = []
-        scan_alert = self._check_port_scan(event)
-        if scan_alert:
-            alerts.append(scan_alert)
+        for check in (self._check_port_scan, self._check_syn_flood):
+            alert = check(event)
+            if alert:
+                alerts.append(alert)
         return alerts
 
     def _check_port_scan(self, event: PacketEvent) -> Optional[SecurityAlert]:
@@ -44,5 +46,27 @@ class IntrusionDetector:
                 ),
                 auto_blocked=True,
                 details={"unique_ports": sorted(unique_ports)},
+            )
+        return None
+
+    def _check_syn_flood(self, event: PacketEvent) -> Optional[SecurityAlert]:
+        if event.direction != "inbound" or event.protocol != "tcp" or not (event.syn and not event.ack):
+            return None
+
+        cutoff = event.timestamp_ms - 1000
+        dq = self._syn_hits.setdefault(event.src_ip, deque())
+        while dq and dq[0] < cutoff:
+            dq.popleft()
+        dq.append(event.timestamp_ms)
+
+        if len(dq) >= self.thresholds.syn_flood_pps:
+            return SecurityAlert(
+                timestamp_ms=event.timestamp_ms,
+                severity="critical",
+                category="syn_flood",
+                src_ip=event.src_ip,
+                summary=f"TCP SYN flood burst from {event.src_ip} ({len(dq)} SYN packets/sec)",
+                auto_blocked=True,
+                details={"syn_pps": len(dq), "dst_port": event.dst_port},
             )
         return None
