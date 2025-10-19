@@ -5,6 +5,9 @@ from typing import Deque, Dict, List, Optional, Tuple
 from .models import PacketEvent, SecurityAlert, ThresholdConfig
 
 
+AUTH_SENSITIVE_PORTS = {22, 3389, 5900}
+
+
 class IntrusionDetector:
     """Detects port scans, SYN floods, auth brute-force bursts, and ICMP sweeps."""
 
@@ -12,11 +15,12 @@ class IntrusionDetector:
         self.thresholds = thresholds or ThresholdConfig()
         self._port_hits: Dict[str, Deque[Tuple[int, int]]] = {}
         self._syn_hits: Dict[str, Deque[int]] = {}
+        self._auth_hits: Dict[Tuple[str, int], Deque[int]] = {}
 
     def inspect(self, event: PacketEvent) -> List[SecurityAlert]:
         """Inspects a PacketEvent and returns any triggered SecurityAlert objects."""
         alerts: List[SecurityAlert] = []
-        for check in (self._check_port_scan, self._check_syn_flood):
+        for check in (self._check_port_scan, self._check_syn_flood, self._check_brute_force):
             alert = check(event)
             if alert:
                 alerts.append(alert)
@@ -68,5 +72,37 @@ class IntrusionDetector:
                 summary=f"TCP SYN flood burst from {event.src_ip} ({len(dq)} SYN packets/sec)",
                 auto_blocked=True,
                 details={"syn_pps": len(dq), "dst_port": event.dst_port},
+            )
+        return None
+
+    def _check_brute_force(self, event: PacketEvent) -> Optional[SecurityAlert]:
+        if (
+            event.direction != "inbound"
+            or event.protocol != "tcp"
+            or event.dst_port not in AUTH_SENSITIVE_PORTS
+            or not (event.syn and not event.ack)
+        ):
+            return None
+
+        window_ms = 60_000
+        cutoff = event.timestamp_ms - window_ms
+        key = (event.src_ip, event.dst_port)
+        dq = self._auth_hits.setdefault(key, deque())
+        while dq and dq[0] < cutoff:
+            dq.popleft()
+        dq.append(event.timestamp_ms)
+
+        if len(dq) >= self.thresholds.brute_force_attempts:
+            return SecurityAlert(
+                timestamp_ms=event.timestamp_ms,
+                severity="high",
+                category="brute_force",
+                src_ip=event.src_ip,
+                summary=(
+                    f"Repeated auth connection attempts from {event.src_ip} on port "
+                    f"{event.dst_port} ({len(dq)} hits / 60s)"
+                ),
+                auto_blocked=True,
+                details={"dst_port": event.dst_port, "attempts": len(dq)},
             )
         return None
