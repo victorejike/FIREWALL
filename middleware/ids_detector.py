@@ -16,11 +16,17 @@ class IntrusionDetector:
         self._port_hits: Dict[str, Deque[Tuple[int, int]]] = {}
         self._syn_hits: Dict[str, Deque[int]] = {}
         self._auth_hits: Dict[Tuple[str, int], Deque[int]] = {}
+        self._icmp_hits: Dict[str, Deque[Tuple[int, str]]] = {}
 
     def inspect(self, event: PacketEvent) -> List[SecurityAlert]:
         """Inspects a PacketEvent and returns any triggered SecurityAlert objects."""
         alerts: List[SecurityAlert] = []
-        for check in (self._check_port_scan, self._check_syn_flood, self._check_brute_force):
+        for check in (
+            self._check_port_scan,
+            self._check_syn_flood,
+            self._check_brute_force,
+            self._check_icmp_sweep,
+        ):
             alert = check(event)
             if alert:
                 alerts.append(alert)
@@ -104,5 +110,31 @@ class IntrusionDetector:
                 ),
                 auto_blocked=True,
                 details={"dst_port": event.dst_port, "attempts": len(dq)},
+            )
+        return None
+
+    def _check_icmp_sweep(self, event: PacketEvent) -> Optional[SecurityAlert]:
+        if event.direction != "inbound" or event.protocol != "icmp":
+            return None
+
+        cutoff = event.timestamp_ms - 10_000
+        dq = self._icmp_hits.setdefault(event.src_ip, deque())
+        while dq and dq[0][0] < cutoff:
+            dq.popleft()
+        dq.append((event.timestamp_ms, event.dst_ip))
+
+        unique_targets = {dst for _, dst in dq}
+        if len(dq) >= 25 or len(unique_targets) >= 5:
+            return SecurityAlert(
+                timestamp_ms=event.timestamp_ms,
+                severity="medium",
+                category="icmp_sweep",
+                src_ip=event.src_ip,
+                summary=(
+                    f"ICMP recon/sweep from {event.src_ip} "
+                    f"({len(dq)} probes across {len(unique_targets)} targets)"
+                ),
+                auto_blocked=False,
+                details={"probes": len(dq), "unique_targets": len(unique_targets)},
             )
         return None
