@@ -11,15 +11,21 @@ AUTH_SENSITIVE_PORTS = {22, 3389, 5900}
 class IntrusionDetector:
     """Detects port scans, SYN floods, auth brute-force bursts, and ICMP sweeps."""
 
-    def __init__(self, thresholds: Optional[ThresholdConfig] = None) -> None:
+    def __init__(
+        self,
+        thresholds: Optional[ThresholdConfig] = None,
+        alert_cooldown_sec: int = 30,
+    ) -> None:
         self.thresholds = thresholds or ThresholdConfig()
+        self.alert_cooldown_ms = max(0, int(alert_cooldown_sec) * 1000)
         self._port_hits: Dict[str, Deque[Tuple[int, int]]] = {}
         self._syn_hits: Dict[str, Deque[int]] = {}
         self._auth_hits: Dict[Tuple[str, int], Deque[int]] = {}
         self._icmp_hits: Dict[str, Deque[Tuple[int, str]]] = {}
+        self._last_alerted: Dict[Tuple[str, str], int] = {}
 
     def inspect(self, event: PacketEvent) -> List[SecurityAlert]:
-        """Inspects a PacketEvent and returns any triggered SecurityAlert objects."""
+        """Inspects a PacketEvent and returns deduplicated triggered SecurityAlert objects."""
         alerts: List[SecurityAlert] = []
         for check in (
             self._check_port_scan,
@@ -28,8 +34,14 @@ class IntrusionDetector:
             self._check_icmp_sweep,
         ):
             alert = check(event)
-            if alert:
-                alerts.append(alert)
+            if not alert:
+                continue
+            dedup_key = (alert.category, alert.src_ip)
+            last_ts = self._last_alerted.get(dedup_key)
+            if last_ts is not None and (event.timestamp_ms - last_ts) < self.alert_cooldown_ms:
+                continue
+            self._last_alerted[dedup_key] = event.timestamp_ms
+            alerts.append(alert)
         return alerts
 
     def _check_port_scan(self, event: PacketEvent) -> Optional[SecurityAlert]:
