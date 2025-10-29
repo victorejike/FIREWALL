@@ -88,3 +88,46 @@ def generate_nftables_script(
         "}",
     ])
     return "\n".join(lines) + "\n"
+
+
+def generate_iptables_commands(
+    ruleset: Dict[str, Any],
+    banned_ips: Optional[List[str]] = None,
+) -> List[List[str]]:
+    """Builds an ordered list of iptables argv command sequences for safe enforcement."""
+    defaults = ruleset.get("defaults") or {}
+    in_target = "ACCEPT" if defaults.get("inbound") == "allow" else "DROP"
+
+    cmds: List[List[str]] = [
+        ["iptables", "-P", "INPUT", in_target],
+        ["iptables", "-A", "INPUT", "-i", "lo", "-j", "ACCEPT"],
+        ["iptables", "-A", "INPUT", "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"],
+    ]
+
+    for ip in banned_ips or []:
+        cmds.append(["iptables", "-A", "INPUT", "-s", str(ip), "-j", "DROP"])
+
+    for rule in sorted(ruleset.get("rules", []), key=lambda r: int(r.get("priority", 100))):
+        if not rule.get("enabled", True):
+            continue
+        if rule.get("direction") not in ("inbound", "both"):
+            continue
+        cmd = ["iptables", "-A", "INPUT"]
+        src = rule.get("src_cidr")
+        if src and src not in ("0.0.0.0/0", "*"):
+            cmd.extend(["-s", str(src)])
+        proto = rule.get("protocol", "any")
+        if proto in ("tcp", "udp", "icmp"):
+            cmd.extend(["-p", str(proto)])
+        port = rule.get("dst_port")
+        if proto in ("tcp", "udp") and port is not None and str(port).strip():
+            cmd.extend(["--dport", str(port)])
+        target = "ACCEPT" if rule.get("action") == "allow" else "DROP"
+        if rule.get("action") == "rate_limit":
+            pps = max(1, int(rule.get("rate_limit_pps") or 10))
+            cmd.extend(["-m", "limit", "--limit", f"{pps}/second"])
+            target = "ACCEPT"
+        cmd.extend(["-j", target])
+        cmds.append(cmd)
+
+    return cmds
