@@ -131,3 +131,37 @@ def generate_iptables_commands(
         cmds.append(cmd)
 
     return cmds
+
+
+def apply_ruleset(
+    ruleset: Dict[str, Any],
+    banned_ips: Optional[List[str]] = None,
+    dry_run: bool = True,
+) -> Dict[str, Any]:
+    """Generates or applies OS-level firewall rules using the active Linux backend."""
+    caps = detect_firewall_backend()
+    nft_script = generate_nftables_script(ruleset, banned_ips=banned_ips)
+    ipt_cmds = generate_iptables_commands(ruleset, banned_ips=banned_ips)
+
+    if dry_run or caps["preferred"] == "simulation":
+        return {
+            "applied": False,
+            "dry_run": True,
+            "backend": caps["preferred"],
+            "is_root": caps["is_root"],
+            "nftables_script": nft_script,
+            "iptables_commands": [" ".join(c) for c in ipt_cmds],
+        }
+
+    if not caps["is_root"]:
+        raise PermissionError(
+            "Applying live kernel firewall rules requires root privileges (run with sudo or use --dry-run)."
+        )
+
+    if caps["preferred"] == "nftables":
+        subprocess.run([caps["binaries"]["nft"], "-f", "-"], input=nft_script, text=True, check=True)
+        return {"applied": True, "dry_run": False, "backend": "nftables"}
+
+    for cmd in ipt_cmds:
+        subprocess.run([caps["binaries"]["iptables"], *cmd[1:]], check=True)
+    return {"applied": True, "dry_run": False, "backend": "iptables"}
