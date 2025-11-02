@@ -38,6 +38,27 @@ class FirewallProcessor:
             alerts: List[SecurityAlert] = self.detector.inspect(event)
             for alert in alerts:
                 self.storage.record_alert(alert)
+                if alert.auto_blocked:
+                    ttl_sec = self.engine.thresholds.auto_block_ttl_sec
+                    self.engine.ban_ip(
+                        alert.src_ip,
+                        now_ms=event.timestamp_ms,
+                        ttl_sec=ttl_sec,
+                        reason=alert.summary,
+                    )
+                    self.storage.save_ban(
+                        alert.src_ip,
+                        alert.summary,
+                        event.timestamp_ms,
+                        event.timestamp_ms + ttl_sec * 1000,
+                    )
+                    self.storage.record_audit(
+                        event.timestamp_ms,
+                        "ids_detector",
+                        "auto_ban_ip",
+                        alert.src_ip,
+                        alert.summary,
+                    )
 
         return {
             "event": {
