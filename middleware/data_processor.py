@@ -2,7 +2,9 @@
 
 import json
 from pathlib import Path
+import subprocess
 import threading
+import time
 from typing import Any, Callable, Dict, Iterable, List, Optional
 from .config_loader import DEFAULT_CONFIG_DIR, load_profile
 from .ids_detector import IntrusionDetector
@@ -82,3 +84,38 @@ class FirewallProcessor:
 
     def close(self) -> None:
         self.storage.close()
+
+    def consume_ndjson_stream(self, lines: Iterable[str]) -> List[Dict[str, Any]]:
+        """Parses NDJSON lines produced by the C++ capture binary and evaluates each packet."""
+        results: List[Dict[str, Any]] = []
+        for raw_line in lines:
+            text = raw_line.strip()
+            if not text or not text.startswith("{"):
+                continue
+            try:
+                payload = json.loads(text)
+            except json.JSONDecodeError:
+                continue
+            if "src_ip" not in payload or "protocol" not in payload:
+                continue
+            results.append(self.process_packet_dict(payload))
+        return results
+
+    def ingest_cpp_capture(
+        self,
+        binary_path: Path,
+        mode: str = "demo",
+        iface: str = "",
+        pcap_path: str = "",
+    ) -> List[Dict[str, Any]]:
+        """Invokes the compiled C++ firewall_capture binary and ingests its NDJSON output."""
+        cmd = [str(binary_path), "--mode", mode, "--json"]
+        if iface:
+            cmd.extend(["--iface", iface])
+        if pcap_path:
+            cmd.extend(["--pcap", pcap_path])
+
+        proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        if not proc.stdout:
+            return []
+        return self.consume_ndjson_stream(proc.stdout.splitlines())
