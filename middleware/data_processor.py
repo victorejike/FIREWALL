@@ -119,3 +119,57 @@ class FirewallProcessor:
         if not proc.stdout:
             return []
         return self.consume_ndjson_stream(proc.stdout.splitlines())
+
+    def switch_profile(self, profile_name: str, actor: str = "admin") -> Dict[str, Any]:
+        ruleset = load_profile(profile_name, self.config_dir)
+        now_ms = int(time.time() * 1000)
+        with self._lock:
+            active_bans = self.storage.list_active_bans(now_ms)
+            self.engine = FirewallRuleEngine(ruleset)
+            for ban in active_bans:
+                rem_sec = max(1, (ban["expires_at_ms"] - now_ms) // 1000)
+                self.engine.ban_ip(ban["ip"], now_ms, ttl_sec=int(rem_sec), reason=ban["reason"])
+            self.detector = IntrusionDetector(self.engine.thresholds)
+            self.storage.record_audit(now_ms, actor, "switch_profile", self.engine.profile)
+            return self.engine.export_ruleset()
+
+    def manual_ban_ip(self, ip: str, ttl_sec: int = 900, reason: str = "Manual block", actor: str = "admin") -> None:
+        now_ms = int(time.time() * 1000)
+        with self._lock:
+            self.engine.ban_ip(ip, now_ms=now_ms, ttl_sec=ttl_sec, reason=reason)
+            self.storage.save_ban(ip, reason, now_ms, now_ms + max(1, int(ttl_sec)) * 1000)
+            self.storage.record_audit(now_ms, actor, "manual_ban", ip, reason)
+
+    def unban_ip(self, ip: str, actor: str = "admin") -> bool:
+        now_ms = int(time.time() * 1000)
+        with self._lock:
+            removed_engine = self.engine.unban_ip(ip)
+            removed_store = self.storage.remove_ban(ip)
+            if removed_engine or removed_store:
+                self.storage.record_audit(now_ms, actor, "unban_ip", ip)
+            return removed_engine or removed_store
+
+    def add_rule(self, rule_dict: Dict[str, Any], actor: str = "admin") -> Dict[str, Any]:
+        rule = Rule.from_dict(rule_dict)
+        now_ms = int(time.time() * 1000)
+        with self._lock:
+            self.engine.add_rule(rule)
+            self.storage.record_audit(now_ms, actor, "add_rule", rule.id, rule.action)
+            return rule.to_dict()
+
+    def remove_rule(self, rule_id: str, actor: str = "admin") -> bool:
+        now_ms = int(time.time() * 1000)
+        with self._lock:
+            removed = self.engine.remove_rule(rule_id)
+            if removed:
+                self.storage.record_audit(now_ms, actor, "remove_rule", rule_id)
+            return removed
+
+    def toggle_rule(self, rule_id: str, enabled: Optional[bool] = None, actor: str = "admin") -> Optional[Dict[str, Any]]:
+        now_ms = int(time.time() * 1000)
+        with self._lock:
+            toggled = self.engine.toggle_rule(rule_id, enabled=enabled)
+            if toggled:
+                self.storage.record_audit(now_ms, actor, "toggle_rule", rule_id, str(toggled.enabled))
+                return toggled.to_dict()
+            return None
