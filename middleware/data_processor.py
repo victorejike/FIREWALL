@@ -28,6 +28,16 @@ class FirewallProcessor:
         self.engine = FirewallRuleEngine(ruleset)
         self.detector = IntrusionDetector(self.engine.thresholds)
         self.storage = FirewallStorage(db_path)
+        self._subscribers: List[Callable[[Dict[str, Any]], None]] = []
+
+    def subscribe(self, callback: Callable[[Dict[str, Any]], None]) -> None:
+        with self._lock:
+            if callback not in self._subscribers:
+                self._subscribers.append(callback)
+
+    def unsubscribe(self, callback: Callable[[Dict[str, Any]], None]) -> None:
+        with self._lock:
+            self._subscribers = [cb for cb in self._subscribers if cb is not callback]
 
     def process_packet_dict(self, raw: Dict[str, Any]) -> Dict[str, Any]:
         event = PacketEvent.from_dict(raw)
@@ -62,7 +72,7 @@ class FirewallProcessor:
                         alert.summary,
                     )
 
-        return {
+        result = {
             "event": {
                 "timestamp_ms": event.timestamp_ms,
                 "src_ip": event.src_ip,
@@ -81,6 +91,14 @@ class FirewallProcessor:
             },
             "alerts": [a.to_dict() for a in alerts],
         }
+        with self._lock:
+            subs = list(self._subscribers)
+        for cb in subs:
+            try:
+                cb(result)
+            except Exception:
+                pass
+        return result
 
     def close(self) -> None:
         self.storage.close()
