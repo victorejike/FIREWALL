@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import tempfile
 import time
 import unittest
 from middleware.data_processor import FirewallProcessor
@@ -52,6 +53,27 @@ class DataProcessorTests(unittest.TestCase):
             self.skipTest("C++ binary not built")
         results = self.proc.ingest_cpp_capture(binary, mode="demo")
         self.assertEqual(len(results), 5)
+
+    def test_subscriber_broadcast_and_blocklist_export(self):
+        received = []
+        self.proc.subscribe(received.append)
+        now = int(time.time() * 1000)
+        self.proc.manual_ban_ip("203.0.113.200", ttl_sec=120, reason="Test export")
+        self.proc.process_packet_dict({
+            "timestamp_ms": now,
+            "src_ip": "192.168.1.10",
+            "dst_ip": "10.0.0.1",
+            "protocol": "tcp",
+            "dst_port": 443,
+        })
+        self.assertEqual(len(received), 1)
+        self.proc.unsubscribe(received.append)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out_path = Path(tmp) / "blocklist.txt"
+            count = self.proc.export_blocklist_txt(out_path)
+            self.assertEqual(count, 1)
+            self.assertIn("203.0.113.200", out_path.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
