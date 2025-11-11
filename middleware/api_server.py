@@ -55,6 +55,25 @@ class FirewallRequestHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _read_json_body(self) -> Dict[str, Any]:
+        raw_len = self.headers.get("Content-Length", "0")
+        try:
+            length = int(raw_len)
+        except ValueError as exc:
+            raise FirewallAPIError(400, "Invalid Content-Length header") from exc
+        if length < 0 or length > MAX_REQUEST_BODY_BYTES:
+            raise FirewallAPIError(413, "Request payload exceeds limit")
+        if length == 0:
+            return {}
+        raw = self.rfile.read(length)
+        try:
+            parsed = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise FirewallAPIError(400, "Malformed JSON payload") from exc
+        if not isinstance(parsed, dict):
+            raise FirewallAPIError(400, "JSON body must be an object")
+        return parsed
+
     def _serve_static(self, rel_path: str) -> bool:
         frontend_dir = self.server.frontend_dir.resolve()
         if not frontend_dir.is_dir():
@@ -105,8 +124,38 @@ class FirewallRequestHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"success": True, "data": summary})
             return
 
+        if path == "/api/events":
+            qs = parse_qs(parsed.query)
+            action = qs.get("action", [None])[0]
+            src_ip = qs.get("src_ip", [None])[0]
+            limit = int(qs.get("limit", ["50"])[0])
+            events = proc.storage.list_events(limit=limit, action=action, src_ip=src_ip)
+            self._send_json(200, {"success": True, "data": events})
+            return
+
         if not path.startswith("/api/"):
             rel = "index.html" if path in ("", "/") else path
             if self._serve_static(rel):
                 return
         self._send_json(404, {"success": False, "error": f"Unknown endpoint: {path}"})
+
+    def do_POST(self) -> None:
+        parsed = urlparse(self.path)
+        path = parsed.path
+        proc: FirewallProcessor = self.server.processor
+        try:
+            body = self._read_json_body()
+            if path == "/api/events/ingest":
+                packets = body.get("packets") if isinstance(body.get("packets"), list) else [body]
+                results = []
+                for pkt in packets:
+                    if not isinstance(pkt, dict) or "src_ip" not in pkt or "protocol" not in pkt:
+                        raise FirewallAPIError(400, "Each packet requires 'src_ip' and 'protocol'")
+                    if "timestamp_ms" not in pkt:
+                        pkt = {**pkt, "timestamp_ms": int(time.time() * 1000)}
+                    results.append(proc.process_packet_dict(pkt))
+                self._send_json(201, {"success": True, "data": results})
+                return
+            self._send_json(404, {"success": False, "error": f"Unknown endpoint: {path}"})
+        except FirewallAPIError as exc:
+            self._send_json(exc.status_code, {"success": False, "error": exc.message})
