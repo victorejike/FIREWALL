@@ -128,9 +128,23 @@ class FirewallRequestHandler(BaseHTTPRequestHandler):
             qs = parse_qs(parsed.query)
             action = qs.get("action", [None])[0]
             src_ip = qs.get("src_ip", [None])[0]
-            limit = int(qs.get("limit", ["50"])[0])
+            try:
+                limit = int(qs.get("limit", ["50"])[0])
+            except ValueError:
+                limit = 50
             events = proc.storage.list_events(limit=limit, action=action, src_ip=src_ip)
             self._send_json(200, {"success": True, "data": events})
+            return
+
+        if path == "/api/alerts":
+            qs = parse_qs(parsed.query)
+            include_ack = qs.get("unacknowledged", ["false"])[0].lower() != "true"
+            try:
+                limit = int(qs.get("limit", ["50"])[0])
+            except ValueError:
+                limit = 50
+            alerts = proc.storage.list_alerts(limit=limit, include_ack=include_ack)
+            self._send_json(200, {"success": True, "data": alerts})
             return
 
         if not path.startswith("/api/"):
@@ -156,6 +170,19 @@ class FirewallRequestHandler(BaseHTTPRequestHandler):
                     results.append(proc.process_packet_dict(pkt))
                 self._send_json(201, {"success": True, "data": results})
                 return
+
+            if path.startswith("/api/alerts/") and path.endswith("/ack"):
+                alert_id_str = path[len("/api/alerts/"):-len("/ack")]
+                try:
+                    alert_id = int(alert_id_str)
+                except ValueError as exc:
+                    raise FirewallAPIError(400, "Alert ID must be an integer") from exc
+                updated = proc.storage.acknowledge_alert(alert_id)
+                if not updated:
+                    raise FirewallAPIError(404, f"Alert {alert_id} not found")
+                self._send_json(200, {"success": True, "acknowledged": True, "id": alert_id})
+                return
+
             self._send_json(404, {"success": False, "error": f"Unknown endpoint: {path}"})
         except FirewallAPIError as exc:
             self._send_json(exc.status_code, {"success": False, "error": exc.message})
