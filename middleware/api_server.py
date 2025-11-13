@@ -147,6 +147,18 @@ class FirewallRequestHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"success": True, "data": alerts})
             return
 
+        if path == "/api/rules":
+            self._send_json(200, {
+                "success": True,
+                "profile": proc.engine.profile,
+                "defaults": {
+                    "inbound": proc.engine.default_inbound,
+                    "outbound": proc.engine.default_outbound,
+                },
+                "data": [r.to_dict() for r in proc.engine.rules],
+            })
+            return
+
         if not path.startswith("/api/"):
             rel = "index.html" if path in ("", "/") else path
             if self._serve_static(rel):
@@ -183,6 +195,49 @@ class FirewallRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(200, {"success": True, "acknowledged": True, "id": alert_id})
                 return
 
+            if path == "/api/rules":
+                if not body.get("id") or not body.get("action"):
+                    raise FirewallAPIError(400, "Rule requires 'id' and 'action'")
+                if body.get("action") not in ("allow", "block", "rate_limit"):
+                    raise FirewallAPIError(400, "Rule action must be allow, block, or rate_limit")
+                saved = proc.add_rule(body)
+                self._send_json(201, {"success": True, "data": saved})
+                return
+
+            self._send_json(404, {"success": False, "error": f"Unknown endpoint: {path}"})
+        except FirewallAPIError as exc:
+            self._send_json(exc.status_code, {"success": False, "error": exc.message})
+
+    def do_PATCH(self) -> None:
+        parsed = urlparse(self.path)
+        path = parsed.path
+        proc: FirewallProcessor = self.server.processor
+        try:
+            body = self._read_json_body()
+            if path.startswith("/api/rules/") and path.endswith("/toggle"):
+                rule_id = path[len("/api/rules/"):-len("/toggle")]
+                enabled = body.get("enabled") if "enabled" in body else None
+                toggled = proc.toggle_rule(rule_id, enabled=enabled)
+                if not toggled:
+                    raise FirewallAPIError(404, f"Rule '{rule_id}' not found")
+                self._send_json(200, {"success": True, "data": toggled})
+                return
+            self._send_json(404, {"success": False, "error": f"Unknown endpoint: {path}"})
+        except FirewallAPIError as exc:
+            self._send_json(exc.status_code, {"success": False, "error": exc.message})
+
+    def do_DELETE(self) -> None:
+        parsed = urlparse(self.path)
+        path = parsed.path
+        proc: FirewallProcessor = self.server.processor
+        try:
+            if path.startswith("/api/rules/"):
+                rule_id = path[len("/api/rules/"):]
+                removed = proc.remove_rule(rule_id)
+                if not removed:
+                    raise FirewallAPIError(404, f"Rule '{rule_id}' not found")
+                self._send_json(200, {"success": True, "deleted": rule_id})
+                return
             self._send_json(404, {"success": False, "error": f"Unknown endpoint: {path}"})
         except FirewallAPIError as exc:
             self._send_json(exc.status_code, {"success": False, "error": exc.message})
