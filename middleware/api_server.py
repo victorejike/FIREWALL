@@ -7,6 +7,7 @@ from pathlib import Path
 import time
 from typing import Any, Dict, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
+from .config_loader import list_profiles
 from .data_processor import FirewallProcessor
 from .system_enforcer import detect_firewall_backend
 
@@ -159,6 +160,14 @@ class FirewallRequestHandler(BaseHTTPRequestHandler):
             })
             return
 
+        if path == "/api/profiles":
+            self._send_json(200, {
+                "success": True,
+                "active": proc.engine.profile,
+                "data": list_profiles(proc.config_dir),
+            })
+            return
+
         if not path.startswith("/api/"):
             rel = "index.html" if path in ("", "/") else path
             if self._serve_static(rel):
@@ -202,6 +211,17 @@ class FirewallRequestHandler(BaseHTTPRequestHandler):
                     raise FirewallAPIError(400, "Rule action must be allow, block, or rate_limit")
                 saved = proc.add_rule(body)
                 self._send_json(201, {"success": True, "data": saved})
+                return
+
+            if path == "/api/profiles/switch":
+                profile_name = str(body.get("profile", "")).strip()
+                if not profile_name:
+                    raise FirewallAPIError(400, "Missing 'profile' name")
+                try:
+                    switched = proc.switch_profile(profile_name)
+                except FileNotFoundError as exc:
+                    raise FirewallAPIError(404, f"Unknown profile: {profile_name}") from exc
+                self._send_json(200, {"success": True, "data": switched})
                 return
 
             self._send_json(404, {"success": False, "error": f"Unknown endpoint: {path}"})
