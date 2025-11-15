@@ -1,6 +1,7 @@
 """HTTP REST + Server-Sent Events (SSE) telemetry & control API for Ejicode Firewall."""
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import ipaddress
 import json
 import mimetypes
 from pathlib import Path
@@ -168,6 +169,11 @@ class FirewallRequestHandler(BaseHTTPRequestHandler):
             })
             return
 
+        if path == "/api/bans":
+            now_ms = int(time.time() * 1000)
+            self._send_json(200, {"success": True, "data": proc.engine.active_bans(now_ms)})
+            return
+
         if not path.startswith("/api/"):
             rel = "index.html" if path in ("", "/") else path
             if self._serve_static(rel):
@@ -224,6 +230,18 @@ class FirewallRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(200, {"success": True, "data": switched})
                 return
 
+            if path == "/api/bans":
+                ip_str = str(body.get("ip", "")).strip()
+                try:
+                    ipaddress.ip_address(ip_str)
+                except ValueError as exc:
+                    raise FirewallAPIError(400, f"Invalid IP address: {ip_str}") from exc
+                ttl = int(body.get("ttl_sec", 900))
+                reason = str(body.get("reason", "Manual block via API"))
+                proc.manual_ban_ip(ip_str, ttl_sec=ttl, reason=reason)
+                self._send_json(201, {"success": True, "ip": ip_str, "ttl_sec": ttl})
+                return
+
             self._send_json(404, {"success": False, "error": f"Unknown endpoint: {path}"})
         except FirewallAPIError as exc:
             self._send_json(exc.status_code, {"success": False, "error": exc.message})
@@ -257,6 +275,14 @@ class FirewallRequestHandler(BaseHTTPRequestHandler):
                 if not removed:
                     raise FirewallAPIError(404, f"Rule '{rule_id}' not found")
                 self._send_json(200, {"success": True, "deleted": rule_id})
+                return
+
+            if path.startswith("/api/bans/"):
+                ip_str = path[len("/api/bans/"):]
+                removed = proc.unban_ip(ip_str)
+                if not removed:
+                    raise FirewallAPIError(404, f"Ban for '{ip_str}' not found")
+                self._send_json(200, {"success": True, "unbanned": ip_str})
                 return
             self._send_json(404, {"success": False, "error": f"Unknown endpoint: {path}"})
         except FirewallAPIError as exc:
