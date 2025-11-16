@@ -10,7 +10,7 @@ from typing import Any, Dict, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 from .config_loader import list_profiles
 from .data_processor import FirewallProcessor
-from .system_enforcer import detect_firewall_backend
+from .system_enforcer import apply_ruleset, detect_firewall_backend
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 MAX_REQUEST_BODY_BYTES = 262_144
@@ -174,6 +174,13 @@ class FirewallRequestHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"success": True, "data": proc.engine.active_bans(now_ms)})
             return
 
+        if path == "/api/enforcer/preview":
+            now_ms = int(time.time() * 1000)
+            bans = [b["ip"] for b in proc.engine.active_bans(now_ms)]
+            preview = apply_ruleset(proc.engine.export_ruleset(), banned_ips=bans, dry_run=True)
+            self._send_json(200, {"success": True, "data": preview})
+            return
+
         if not path.startswith("/api/"):
             rel = "index.html" if path in ("", "/") else path
             if self._serve_static(rel):
@@ -240,6 +247,17 @@ class FirewallRequestHandler(BaseHTTPRequestHandler):
                 reason = str(body.get("reason", "Manual block via API"))
                 proc.manual_ban_ip(ip_str, ttl_sec=ttl, reason=reason)
                 self._send_json(201, {"success": True, "ip": ip_str, "ttl_sec": ttl})
+                return
+
+            if path == "/api/enforcer/apply":
+                now_ms = int(time.time() * 1000)
+                bans = [b["ip"] for b in proc.engine.active_bans(now_ms)]
+                dry_run = not bool(body.get("apply", False))
+                try:
+                    result = apply_ruleset(proc.engine.export_ruleset(), banned_ips=bans, dry_run=dry_run)
+                except PermissionError as exc:
+                    raise FirewallAPIError(403, str(exc)) from exc
+                self._send_json(200, {"success": True, "data": result})
                 return
 
             self._send_json(404, {"success": False, "error": f"Unknown endpoint: {path}"})
