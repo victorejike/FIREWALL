@@ -5,6 +5,7 @@ import ipaddress
 import json
 import mimetypes
 from pathlib import Path
+import queue
 import time
 from typing import Any, Dict, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
@@ -96,6 +97,39 @@ class FirewallRequestHandler(BaseHTTPRequestHandler):
         self.wfile.write(data)
         return True
 
+    def _serve_sse_stream(self, proc: FirewallProcessor) -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "keep-alive")
+        self._send_cors_headers()
+        self.end_headers()
+
+        event_q: "queue.Queue[Dict[str, Any]]" = queue.Queue(maxsize=100)
+
+        def on_packet(item: Dict[str, Any]) -> None:
+            try:
+                event_q.put_nowait(item)
+            except queue.Full:
+                pass
+
+        proc.subscribe(on_packet)
+        try:
+            self.wfile.write(b": connected\n\n")
+            self.wfile.flush()
+            while True:
+                try:
+                    item = event_q.get(timeout=5.0)
+                    chunk = f"data: {json.dumps(item)}\n\n".encode("utf-8")
+                except queue.Empty:
+                    chunk = b": heartbeat\n\n"
+                self.wfile.write(chunk)
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+        finally:
+            proc.unsubscribe(on_packet)
+
     def do_OPTIONS(self) -> None:
         self.send_response(204)
         self._send_cors_headers()
@@ -179,6 +213,10 @@ class FirewallRequestHandler(BaseHTTPRequestHandler):
             bans = [b["ip"] for b in proc.engine.active_bans(now_ms)]
             preview = apply_ruleset(proc.engine.export_ruleset(), banned_ips=bans, dry_run=True)
             self._send_json(200, {"success": True, "data": preview})
+            return
+
+        if path == "/api/stream":
+            self._serve_sse_stream(proc)
             return
 
         if not path.startswith("/api/"):
