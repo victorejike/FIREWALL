@@ -219,6 +219,15 @@ class FirewallRequestHandler(BaseHTTPRequestHandler):
             self._serve_sse_stream(proc)
             return
 
+        if path == "/api/audit":
+            qs = parse_qs(parsed.query)
+            try:
+                limit = int(qs.get("limit", ["50"])[0])
+            except ValueError:
+                limit = 50
+            self._send_json(200, {"success": True, "data": proc.storage.list_audit_log(limit=limit)})
+            return
+
         if not path.startswith("/api/"):
             rel = "index.html" if path in ("", "/") else path
             if self._serve_static(rel):
