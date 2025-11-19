@@ -1,9 +1,11 @@
 """HTTP REST + Server-Sent Events (SSE) telemetry & control API for Ejicode Firewall."""
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import hmac
 import ipaddress
 import json
 import mimetypes
+import os
 from pathlib import Path
 import queue
 import time
@@ -32,9 +34,11 @@ class FirewallHTTPServer(ThreadingHTTPServer):
         server_address: Tuple[str, int],
         processor: FirewallProcessor,
         frontend_dir: Path = FRONTEND_DIR,
+        api_key: Optional[str] = None,
     ) -> None:
         self.processor = processor
         self.frontend_dir = Path(frontend_dir)
+        self.api_key = api_key if api_key is not None else os.environ.get("FIREWALL_API_KEY", "")
         super().__init__(server_address, FirewallRequestHandler)
 
 
@@ -43,6 +47,18 @@ class FirewallRequestHandler(BaseHTTPRequestHandler):
 
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
         return
+
+    def _require_auth(self) -> None:
+        expected = self.server.api_key
+        if not expected:
+            return
+        provided = self.headers.get("X-API-Key", "")
+        if not provided:
+            auth = self.headers.get("Authorization", "")
+            if auth.startswith("Bearer "):
+                provided = auth[len("Bearer "):].strip()
+        if not hmac.compare_digest(provided.encode("utf-8"), expected.encode("utf-8")):
+            raise FirewallAPIError(401, "Missing or invalid API key")
 
     def _send_cors_headers(self) -> None:
         self.send_header("Access-Control-Allow-Origin", "*")
@@ -239,6 +255,7 @@ class FirewallRequestHandler(BaseHTTPRequestHandler):
         path = parsed.path
         proc: FirewallProcessor = self.server.processor
         try:
+            self._require_auth()
             body = self._read_json_body()
             if path == "/api/events/ingest":
                 packets = body.get("packets") if isinstance(body.get("packets"), list) else [body]
@@ -316,6 +333,7 @@ class FirewallRequestHandler(BaseHTTPRequestHandler):
         path = parsed.path
         proc: FirewallProcessor = self.server.processor
         try:
+            self._require_auth()
             body = self._read_json_body()
             if path.startswith("/api/rules/") and path.endswith("/toggle"):
                 rule_id = path[len("/api/rules/"):-len("/toggle")]
@@ -334,6 +352,7 @@ class FirewallRequestHandler(BaseHTTPRequestHandler):
         path = parsed.path
         proc: FirewallProcessor = self.server.processor
         try:
+            self._require_auth()
             if path.startswith("/api/rules/"):
                 rule_id = path[len("/api/rules/"):]
                 removed = proc.remove_rule(rule_id)
