@@ -48,6 +48,13 @@ class FirewallRequestHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
         return
 
+    @staticmethod
+    def _parse_limit(qs: Dict[str, Any], default: int = 50) -> int:
+        try:
+            return max(1, min(500, int(qs.get("limit", [str(default)])[0])))
+        except (TypeError, ValueError):
+            return default
+
     def _require_auth(self) -> None:
         expected = self.server.api_key
         if not expected:
@@ -180,22 +187,18 @@ class FirewallRequestHandler(BaseHTTPRequestHandler):
             qs = parse_qs(parsed.query)
             action = qs.get("action", [None])[0]
             src_ip = qs.get("src_ip", [None])[0]
-            try:
-                limit = int(qs.get("limit", ["50"])[0])
-            except ValueError:
-                limit = 50
-            events = proc.storage.list_events(limit=limit, action=action, src_ip=src_ip)
+            events = proc.storage.list_events(
+                limit=self._parse_limit(qs), action=action, src_ip=src_ip
+            )
             self._send_json(200, {"success": True, "data": events})
             return
 
         if path == "/api/alerts":
             qs = parse_qs(parsed.query)
             include_ack = qs.get("unacknowledged", ["false"])[0].lower() != "true"
-            try:
-                limit = int(qs.get("limit", ["50"])[0])
-            except ValueError:
-                limit = 50
-            alerts = proc.storage.list_alerts(limit=limit, include_ack=include_ack)
+            alerts = proc.storage.list_alerts(
+                limit=self._parse_limit(qs), include_ack=include_ack
+            )
             self._send_json(200, {"success": True, "data": alerts})
             return
 
@@ -237,11 +240,10 @@ class FirewallRequestHandler(BaseHTTPRequestHandler):
 
         if path == "/api/audit":
             qs = parse_qs(parsed.query)
-            try:
-                limit = int(qs.get("limit", ["50"])[0])
-            except ValueError:
-                limit = 50
-            self._send_json(200, {"success": True, "data": proc.storage.list_audit_log(limit=limit)})
+            self._send_json(200, {
+                "success": True,
+                "data": proc.storage.list_audit_log(limit=self._parse_limit(qs)),
+            })
             return
 
         if not path.startswith("/api/"):
@@ -307,7 +309,10 @@ class FirewallRequestHandler(BaseHTTPRequestHandler):
                     ipaddress.ip_address(ip_str)
                 except ValueError as exc:
                     raise FirewallAPIError(400, f"Invalid IP address: {ip_str}") from exc
-                ttl = int(body.get("ttl_sec", 900))
+                try:
+                    ttl = max(1, int(body.get("ttl_sec", 900)))
+                except (TypeError, ValueError) as exc:
+                    raise FirewallAPIError(400, "ttl_sec must be a positive integer") from exc
                 reason = str(body.get("reason", "Manual block via API"))
                 proc.manual_ban_ip(ip_str, ttl_sec=ttl, reason=reason)
                 self._send_json(201, {"success": True, "ip": ip_str, "ttl_sec": ttl})
