@@ -376,3 +376,50 @@ class FirewallRequestHandler(BaseHTTPRequestHandler):
             self._send_json(404, {"success": False, "error": f"Unknown endpoint: {path}"})
         except FirewallAPIError as exc:
             self._send_json(exc.status_code, {"success": False, "error": exc.message})
+
+
+def create_server(
+    host: str = "127.0.0.1",
+    port: int = 8765,
+    profile: str = "default",
+    db_path: str = "logs/firewall.db",
+    api_key: Optional[str] = None,
+) -> FirewallHTTPServer:
+    """Builds a configured FirewallHTTPServer bound to the requested address."""
+    processor = FirewallProcessor(profile_name=profile, db_path=db_path)
+    return FirewallHTTPServer((host, port), processor, api_key=api_key)
+
+
+def main() -> None:
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Ejicode Real-Time Firewall Telemetry API")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--profile", default="default")
+    parser.add_argument("--db", default="logs/firewall.db")
+    parser.add_argument("--seed-demo", action="store_true")
+    args = parser.parse_args()
+
+    server = create_server(host=args.host, port=args.port, profile=args.profile, db_path=args.db)
+    if args.seed_demo:
+        now = int(time.time() * 1000)
+        for idx, sample in enumerate([
+            {"src_ip": "192.168.1.25", "dst_ip": "10.0.0.5", "protocol": "tcp", "dst_port": 443, "syn": True},
+            {"src_ip": "185.220.101.4", "dst_ip": "10.0.0.5", "protocol": "tcp", "dst_port": 23, "syn": True},
+            {"src_ip": "192.168.1.10", "dst_ip": "1.1.1.1", "protocol": "udp", "dst_port": 53},
+        ]):
+            server.processor.process_packet_dict({"timestamp_ms": now + idx, **sample})
+
+    print(f"Firewall API listening on http://{args.host}:{args.port} (profile={args.profile})")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+        server.processor.close()
+
+
+if __name__ == "__main__":
+    main()
