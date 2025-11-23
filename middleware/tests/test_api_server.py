@@ -56,6 +56,34 @@ class ApiServerTests(unittest.TestCase):
         self.assertEqual(stats["data"]["total_events"], 2)
         self.assertEqual(stats["data"]["blocked_events"], 1)
 
+    def test_rules_crud_lifecycle(self):
+        status, rules_resp = self._request("GET", "/api/rules")
+        self.assertEqual(status, 200)
+        initial_count = len(rules_resp["data"])
+
+        status, created = self._request("POST", "/api/rules", {
+            "id": "custom-block-8080",
+            "name": "Block 8080",
+            "priority": 12,
+            "action": "block",
+            "protocol": "tcp",
+            "dst_port": 8080,
+            "direction": "inbound",
+        })
+        self.assertEqual(status, 201)
+        self.assertEqual(created["data"]["id"], "custom-block-8080")
+
+        status, toggled = self._request("PATCH", "/api/rules/custom-block-8080/toggle", {})
+        self.assertEqual(status, 200)
+        self.assertFalse(toggled["data"]["enabled"])
+
+        status, deleted = self._request("DELETE", "/api/rules/custom-block-8080")
+        self.assertEqual(status, 200)
+        self.assertEqual(deleted["data"]["deleted"], "custom-block-8080")
+
+        status, rules_after = self._request("GET", "/api/rules")
+        self.assertEqual(len(rules_after["data"]), initial_count)
+
 
 if __name__ == "__main__":
     unittest.main()
