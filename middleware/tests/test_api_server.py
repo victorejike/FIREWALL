@@ -84,6 +84,42 @@ class ApiServerTests(unittest.TestCase):
         status, rules_after = self._request("GET", "/api/rules")
         self.assertEqual(len(rules_after["data"]), initial_count)
 
+    def test_bans_alerts_ack_and_profile_switch(self):
+        status, banned = self._request("POST", "/api/bans", {
+            "ip": "198.51.100.44",
+            "ttl_sec": 300,
+            "reason": "Test ban",
+        })
+        self.assertEqual(status, 201)
+        self.assertEqual(banned["ip"], "198.51.100.44")
+
+        status, bans = self._request("GET", "/api/bans")
+        self.assertEqual(status, 200)
+        self.assertTrue(any(b["ip"] == "198.51.100.44" for b in bans["data"]))
+
+        # Trigger port-scan alert via 22 distinct ports
+        packets = [
+            {"src_ip": "203.0.113.77", "dst_ip": "10.0.0.5", "protocol": "tcp", "dst_port": 1000 + i}
+            for i in range(22)
+        ]
+        self._request("POST", "/api/events/ingest", {"packets": packets})
+        status, alerts = self._request("GET", "/api/alerts")
+        self.assertEqual(status, 200)
+        self.assertGreaterEqual(len(alerts["data"]), 1)
+        alert_id = alerts["data"][0]["id"]
+
+        status, acked = self._request("POST", f"/api/alerts/{alert_id}/ack", {})
+        self.assertEqual(status, 200)
+        self.assertTrue(acked["acknowledged"])
+
+        status, switched = self._request("POST", "/api/profiles/switch", {"profile": "home-network"})
+        self.assertEqual(status, 200)
+        self.assertEqual(switched["data"]["profile"], "home-network")
+
+        status, unbanned = self._request("DELETE", "/api/bans/198.51.100.44")
+        self.assertEqual(status, 200)
+        self.assertTrue(unbanned["success"])
+
 
 if __name__ == "__main__":
     unittest.main()
