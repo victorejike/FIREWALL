@@ -120,6 +120,42 @@ class ApiServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertTrue(unbanned["success"])
 
+    def test_enforcer_preview_and_api_key_auth_guard(self):
+        status, preview = self._request("GET", "/api/enforcer/preview")
+        self.assertEqual(status, 200)
+        self.assertTrue(preview["data"]["dry_run"])
+        self.assertIn("backend", preview["data"])
+
+        auth_server = create_server(
+            host="127.0.0.1", port=0, profile="default", db_path=":memory:", api_key="secret123"
+        )
+        auth_port = auth_server.server_address[1]
+        auth_thread = threading.Thread(target=auth_server.serve_forever, daemon=True)
+        auth_thread.start()
+        try:
+            conn = http.client.HTTPConnection("127.0.0.1", auth_port, timeout=5)
+            conn.request("POST", "/api/bans", body=json.dumps({"ip": "203.0.113.5"}), headers={"Content-Type": "application/json"})
+            resp = conn.getresponse()
+            resp.read()
+            conn.close()
+            self.assertEqual(resp.status, 401)
+
+            conn2 = http.client.HTTPConnection("127.0.0.1", auth_port, timeout=5)
+            conn2.request(
+                "POST",
+                "/api/bans",
+                body=json.dumps({"ip": "203.0.113.5", "ttl_sec": 60}),
+                headers={"Content-Type": "application/json", "X-API-Key": "secret123"},
+            )
+            resp2 = conn2.getresponse()
+            resp2.read()
+            conn2.close()
+            self.assertEqual(resp2.status, 201)
+        finally:
+            auth_server.shutdown()
+            auth_server.server_close()
+            auth_server.processor.close()
+
 
 if __name__ == "__main__":
     unittest.main()
