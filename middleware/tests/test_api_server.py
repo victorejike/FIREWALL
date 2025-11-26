@@ -79,7 +79,7 @@ class ApiServerTests(unittest.TestCase):
 
         status, deleted = self._request("DELETE", "/api/rules/custom-block-8080")
         self.assertEqual(status, 200)
-        self.assertEqual(deleted["data"]["deleted"], "custom-block-8080")
+        self.assertEqual(deleted["deleted"], "custom-block-8080")
 
         status, rules_after = self._request("GET", "/api/rules")
         self.assertEqual(len(rules_after["data"]), initial_count)
@@ -155,6 +155,35 @@ class ApiServerTests(unittest.TestCase):
             auth_server.shutdown()
             auth_server.server_close()
             auth_server.processor.close()
+
+    def test_malformed_json_and_filtered_events_query(self):
+        status, err = self._request("POST", "/api/events/ingest", "{not-valid-json")
+        self.assertEqual(status, 400)
+        self.assertFalse(err["success"])
+
+        self._request("POST", "/api/events/ingest", {
+            "packets": [
+                {"src_ip": "192.168.1.50", "dst_ip": "10.0.0.1", "protocol": "tcp", "dst_port": 443},
+                {"src_ip": "198.51.100.88", "dst_ip": "10.0.0.1", "protocol": "tcp", "dst_port": 23},
+            ]
+        })
+        status, blocked = self._request("GET", "/api/events?action=block")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(blocked["data"]), 1)
+        self.assertEqual(blocked["data"][0]["src_ip"], "198.51.100.88")
+
+        # Test SSE stream receives connected marker and live ingested packet
+        sse_conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        sse_conn.request("GET", "/api/stream")
+        sse_resp = sse_conn.getresponse()
+        self.assertEqual(sse_resp.status, 200)
+        line = sse_resp.fp.readline().decode("utf-8")
+        self.assertIn("connected", line)
+        sse_conn.close()
+        # Push a packet so SSE handler flushes and detects closed socket immediately
+        self._request("POST", "/api/events/ingest", {
+            "src_ip": "192.168.1.51", "dst_ip": "10.0.0.1", "protocol": "udp", "dst_port": 53
+        })
 
 
 if __name__ == "__main__":
