@@ -13,6 +13,7 @@ from typing import Any, Dict, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 from .config_loader import list_profiles
 from .data_processor import FirewallProcessor
+from .prometheus_exporter import format_prometheus_metrics
 from .system_enforcer import apply_ruleset, detect_firewall_backend
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
@@ -232,6 +233,16 @@ class FirewallRequestHandler(BaseHTTPRequestHandler):
             bans = [b["ip"] for b in proc.engine.active_bans(now_ms)]
             preview = apply_ruleset(proc.engine.export_ruleset(), banned_ips=bans, dry_run=True)
             self._send_json(200, {"success": True, "data": preview})
+            return
+
+        if path == "/metrics":
+            payload = format_prometheus_metrics(proc).encode("utf-8")
+            self.send_response(200)
+            self._send_cors_headers()
+            self.send_header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
             return
 
         if path == "/api/stream":
