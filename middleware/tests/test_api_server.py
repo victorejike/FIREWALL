@@ -185,6 +185,20 @@ class ApiServerTests(unittest.TestCase):
             "src_ip": "192.168.1.51", "dst_ip": "10.0.0.1", "protocol": "udp", "dst_port": 53
         })
 
+    def test_prometheus_metrics_endpoint(self):
+        self._request("POST", "/api/events/ingest", {
+            "src_ip": "203.0.113.10", "dst_ip": "10.0.0.1", "protocol": "tcp", "dst_port": 23
+        })
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn.request("GET", "/metrics")
+        resp = conn.getresponse()
+        body = resp.read().decode("utf-8")
+        conn.close()
+        self.assertEqual(resp.status, 200)
+        self.assertIn("text/plain", resp.getheader("Content-Type", ""))
+        self.assertIn('firewall_packets_total{action="block",profile="default"} 1', body)
+        self.assertIn("firewall_rules_loaded", body)
+
 
 if __name__ == "__main__":
     unittest.main()
