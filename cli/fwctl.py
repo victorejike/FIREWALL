@@ -81,6 +81,35 @@ def _cmd_profiles(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_apply(args: argparse.Namespace) -> int:
+    proc = _open_processor(args)
+    try:
+        if getattr(args, "target_profile", None):
+            proc.switch_profile(args.target_profile, actor="fwctl")
+        now_ms = int(time.time() * 1000)
+        banned_ips = [b["ip"] for b in proc.engine.active_bans(now_ms)]
+        dry_run = not bool(args.commit)
+        try:
+            res = apply_ruleset(proc.engine.export_ruleset(), banned_ips=banned_ips, dry_run=dry_run)
+        except PermissionError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 2
+
+        if args.as_json:
+            _emit(res, True)
+        else:
+            mode = "LIVE APPLIED" if res.get("applied") else "DRY-RUN PREVIEW"
+            print(f"[{mode}] backend={res['backend']} profile={proc.engine.profile}")
+            if res["backend"] == "iptables":
+                for line in res["iptables_commands"]:
+                    print(f"  {line}")
+            else:
+                print(res["nftables_script"])
+    finally:
+        proc.close()
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="fwctl",
@@ -98,6 +127,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_profiles = subparsers.add_parser("profiles", help="List available firewall configuration profiles")
     p_profiles.set_defaults(func=_cmd_profiles)
+
+    p_apply = subparsers.add_parser("apply", help="Preview or apply ruleset to Linux nftables/iptables")
+    p_apply.add_argument("target_profile", nargs="?", help="Optional profile name to switch to before enforcing")
+    p_apply.add_argument("--apply", action="store_true", dest="commit", help="Commit rules to host kernel (requires root)")
+    p_apply.set_defaults(func=_cmd_apply)
 
     return parser
 
