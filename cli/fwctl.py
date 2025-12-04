@@ -14,7 +14,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from middleware.config_loader import DEFAULT_CONFIG_DIR, list_profiles  # noqa: E402
+from middleware.config_loader import DEFAULT_CONFIG_DIR, list_profiles, save_ruleset  # noqa: E402
 from middleware.data_processor import FirewallProcessor  # noqa: E402
 from middleware.system_enforcer import apply_ruleset, detect_firewall_backend  # noqa: E402
 
@@ -110,6 +110,62 @@ def _cmd_apply(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_rules(args: argparse.Namespace) -> int:
+    proc = _open_processor(args)
+    try:
+        sub = args.rules_action
+        if sub == "list":
+            rules = [r.to_dict() for r in proc.engine.rules]
+            if args.as_json:
+                _emit({"profile": proc.engine.profile, "rules": rules}, True)
+            else:
+                print(f"Rules for profile '{proc.engine.profile}' ({len(rules)}):")
+                for r in rules:
+                    state = "ON " if r["enabled"] else "OFF"
+                    port = r["dst_port"] if r["dst_port"] is not None else "*"
+                    print(f"  [{state}] {r['priority']:>3} {r['id']:<24} {r['action']:<10} {r['protocol']}:{port} src={r['src_cidr'] or '*'}")
+            return 0
+
+        if sub == "add":
+            rule = proc.add_rule({
+                "id": args.id,
+                "name": args.name or args.id,
+                "priority": args.priority,
+                "action": args.action,
+                "protocol": args.protocol,
+                "dst_port": args.port,
+                "src_cidr": args.src,
+                "direction": args.direction,
+            })
+            if args.save:
+                save_ruleset(Path(args.save), proc.engine.export_ruleset())
+            _emit(rule, args.as_json)
+            return 0
+
+        if sub == "remove":
+            ok = proc.remove_rule(args.id)
+            if not ok:
+                print(f"Rule not found: {args.id}", file=sys.stderr)
+                return 1
+            if args.save:
+                save_ruleset(Path(args.save), proc.engine.export_ruleset())
+            _emit({"removed": args.id}, args.as_json)
+            return 0
+
+        if sub == "toggle":
+            res = proc.toggle_rule(args.id)
+            if not res:
+                print(f"Rule not found: {args.id}", file=sys.stderr)
+                return 1
+            if args.save:
+                save_ruleset(Path(args.save), proc.engine.export_ruleset())
+            _emit(res, args.as_json)
+            return 0
+        return 1
+    finally:
+        proc.close()
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="fwctl",
@@ -132,6 +188,33 @@ def build_parser() -> argparse.ArgumentParser:
     p_apply.add_argument("target_profile", nargs="?", help="Optional profile name to switch to before enforcing")
     p_apply.add_argument("--apply", action="store_true", dest="commit", help="Commit rules to host kernel (requires root)")
     p_apply.set_defaults(func=_cmd_apply)
+
+    p_rules = subparsers.add_parser("rules", help="Inspect or modify firewall rules")
+    rules_sub = p_rules.add_subparsers(dest="rules_action", required=True)
+    p_rlist = rules_sub.add_parser("list", help="List rules in active profile")
+    p_rlist.set_defaults(func=_cmd_rules)
+
+    p_radd = rules_sub.add_parser("add", help="Add a firewall rule")
+    p_radd.add_argument("--id", required=True, help="Unique rule identifier")
+    p_radd.add_argument("--name", default="", help="Human-readable rule description")
+    p_radd.add_argument("--action", choices=["allow", "block", "rate_limit"], required=True)
+    p_radd.add_argument("--protocol", default="tcp", choices=["tcp", "udp", "icmp", "any"])
+    p_radd.add_argument("--port", default=None, help="Destination port or range (e.g. 443 or 8000-8080)")
+    p_radd.add_argument("--src", default=None, help="Source IP or CIDR filter")
+    p_radd.add_argument("--direction", default="inbound", choices=["inbound", "outbound", "both"])
+    p_radd.add_argument("--priority", type=int, default=50)
+    p_radd.add_argument("--save", default=None, help="Optional JSON path to persist updated ruleset")
+    p_radd.set_defaults(func=_cmd_rules)
+
+    p_rrem = rules_sub.add_parser("remove", help="Remove a rule by ID")
+    p_rrem.add_argument("id", help="Rule identifier")
+    p_rrem.add_argument("--save", default=None)
+    p_rrem.set_defaults(func=_cmd_rules)
+
+    p_rtog = rules_sub.add_parser("toggle", help="Enable or disable a rule by ID")
+    p_rtog.add_argument("id", help="Rule identifier")
+    p_rtog.add_argument("--save", default=None)
+    p_rtog.set_defaults(func=_cmd_rules)
 
     return parser
 
