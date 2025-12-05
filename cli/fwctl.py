@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import sys
 import time
@@ -166,6 +167,59 @@ def _cmd_rules(args: argparse.Namespace) -> int:
         proc.close()
 
 
+def _cmd_allow(args: argparse.Namespace) -> int:
+    try:
+        net = ipaddress.ip_network(args.target, strict=False)
+    except ValueError as exc:
+        print(f"Invalid IP/CIDR '{args.target}': {exc}", file=sys.stderr)
+        return 1
+    proc = _open_processor(args)
+    try:
+        if "/" not in args.target:
+            proc.unban_ip(str(net.network_address))
+        rule = proc.add_rule({
+            "id": f"allow-{str(net).replace('/', '_')}",
+            "name": f"CLI allow {net}",
+            "priority": 15,
+            "action": "allow",
+            "protocol": args.protocol,
+            "dst_port": args.port,
+            "src_cidr": str(net),
+            "direction": "inbound",
+        })
+        if args.save:
+            save_ruleset(Path(args.save), proc.engine.export_ruleset())
+        _emit({"allowed": str(net), "rule": rule}, args.as_json)
+        return 0
+    finally:
+        proc.close()
+
+
+def _cmd_block(args: argparse.Namespace) -> int:
+    try:
+        ip = ipaddress.ip_address(args.ip)
+    except ValueError as exc:
+        print(f"Invalid IP '{args.ip}': {exc}", file=sys.stderr)
+        return 1
+    proc = _open_processor(args)
+    try:
+        proc.manual_ban_ip(str(ip), ttl_sec=args.ttl, reason=args.reason)
+        _emit({"blocked": str(ip), "ttl_sec": args.ttl, "reason": args.reason}, args.as_json)
+        return 0
+    finally:
+        proc.close()
+
+
+def _cmd_unban(args: argparse.Namespace) -> int:
+    proc = _open_processor(args)
+    try:
+        removed = proc.unban_ip(args.ip)
+        _emit({"ip": args.ip, "unbanned": removed}, args.as_json)
+        return 0 if removed else 1
+    finally:
+        proc.close()
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="fwctl",
@@ -215,6 +269,23 @@ def build_parser() -> argparse.ArgumentParser:
     p_rtog.add_argument("id", help="Rule identifier")
     p_rtog.add_argument("--save", default=None)
     p_rtog.set_defaults(func=_cmd_rules)
+
+    p_allow = subparsers.add_parser("allow", help="Quick-allow an IP or CIDR subnet")
+    p_allow.add_argument("target", help="IP or CIDR (e.g. 192.168.1.0/24)")
+    p_allow.add_argument("--protocol", default="any", choices=["tcp", "udp", "icmp", "any"])
+    p_allow.add_argument("--port", default=None)
+    p_allow.add_argument("--save", default=None)
+    p_allow.set_defaults(func=_cmd_allow)
+
+    p_block = subparsers.add_parser("block", help="Dynamically ban an IP address")
+    p_block.add_argument("ip", help="IP address to ban")
+    p_block.add_argument("--ttl", type=int, default=900, help="Ban duration in seconds (default: 900)")
+    p_block.add_argument("--reason", default="Manual block via fwctl")
+    p_block.set_defaults(func=_cmd_block)
+
+    p_unban = subparsers.add_parser("unban", help="Lift a dynamic IP ban")
+    p_unban.add_argument("ip", help="IP address to unban")
+    p_unban.set_defaults(func=_cmd_unban)
 
     return parser
 
