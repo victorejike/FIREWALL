@@ -220,6 +220,44 @@ def _cmd_unban(args: argparse.Namespace) -> int:
         proc.close()
 
 
+def _cmd_alerts(args: argparse.Namespace) -> int:
+    proc = _open_processor(args)
+    try:
+        if args.ack is not None:
+            ok = proc.storage.acknowledge_alert(args.ack)
+            _emit({"id": args.ack, "acknowledged": ok}, args.as_json)
+            return 0 if ok else 1
+        alerts = proc.storage.list_alerts(limit=args.limit, include_ack=not args.unack)
+        if args.as_json:
+            _emit({"alerts": alerts}, True)
+        else:
+            print(f"Security alerts ({len(alerts)}):")
+            for a in alerts:
+                flag = "ACK" if a["acknowledged"] else "NEW"
+                print(f"  [{flag}] #{a['id']} {a['severity'].upper()} {a['category']} src={a['src_ip']} - {a['summary']}")
+        return 0
+    finally:
+        proc.close()
+
+
+def _cmd_events(args: argparse.Namespace) -> int:
+    proc = _open_processor(args)
+    try:
+        events = proc.storage.list_events(limit=args.limit, action=args.action, src_ip=args.src_ip)
+        if args.as_json:
+            _emit({"events": events}, True)
+        else:
+            print(f"Packet events ({len(events)}):")
+            for ev in events:
+                print(
+                    f"  {ev['action'].upper():<5} {ev['protocol']:<4} "
+                    f"{ev['src_ip']}:{ev['src_port']} -> {ev['dst_ip']}:{ev['dst_port']} ({ev['reason']})"
+                )
+        return 0
+    finally:
+        proc.close()
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="fwctl",
@@ -286,6 +324,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_unban = subparsers.add_parser("unban", help="Lift a dynamic IP ban")
     p_unban.add_argument("ip", help="IP address to unban")
     p_unban.set_defaults(func=_cmd_unban)
+
+    p_alerts = subparsers.add_parser("alerts", help="List or acknowledge IDS security alerts")
+    p_alerts.add_argument("--unack", action="store_true", help="Only show unacknowledged alerts")
+    p_alerts.add_argument("--ack", type=int, default=None, help="Acknowledge an alert by ID")
+    p_alerts.add_argument("--limit", type=int, default=25)
+    p_alerts.set_defaults(func=_cmd_alerts)
+
+    p_events = subparsers.add_parser("events", help="Inspect recent inspected packet events")
+    p_events.add_argument("--action", choices=["allow", "block"], default=None)
+    p_events.add_argument("--src-ip", default=None)
+    p_events.add_argument("--limit", type=int, default=25)
+    p_events.set_defaults(func=_cmd_events)
 
     return parser
 
