@@ -15,6 +15,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
+from middleware.api_server import create_server  # noqa: E402
 from middleware.config_loader import DEFAULT_CONFIG_DIR, list_profiles, save_ruleset  # noqa: E402
 from middleware.data_processor import FirewallProcessor  # noqa: E402
 from middleware.system_enforcer import apply_ruleset, detect_firewall_backend  # noqa: E402
@@ -258,6 +259,58 @@ def _cmd_events(args: argparse.Namespace) -> int:
         proc.close()
 
 
+def _cmd_simulate(args: argparse.Namespace) -> int:
+    proc = _open_processor(args)
+    try:
+        cpp_bin = ROOT_DIR / "backend" / "bin" / "firewall_capture"
+        if args.use_cpp and cpp_bin.exists():
+            results = proc.ingest_cpp_capture(str(cpp_bin), mode="demo")
+        else:
+            now_ms = int(time.time() * 1000)
+            sample = [
+                {"timestamp_ms": now_ms, "src_ip": "192.168.1.25", "dst_ip": "10.0.0.1", "protocol": "tcp", "dst_port": 443},
+                {"timestamp_ms": now_ms + 5, "src_ip": "192.168.1.30", "dst_ip": "10.0.0.1", "protocol": "udp", "dst_port": 53},
+                {"timestamp_ms": now_ms + 10, "src_ip": "203.0.113.99", "dst_ip": "10.0.0.1", "protocol": "tcp", "dst_port": 23},
+            ]
+            # Simulated port-scan burst
+            for idx in range(18):
+                sample.append({
+                    "timestamp_ms": now_ms + 20 + idx,
+                    "src_ip": "198.51.100.77",
+                    "dst_ip": "10.0.0.1",
+                    "protocol": "tcp",
+                    "dst_port": 3000 + idx,
+                    "syn": True,
+                })
+            results = [proc.process_packet_dict(pkt) for pkt in sample]
+        summary = proc.storage.get_traffic_summary()
+        payload = {"processed": len(results), "summary": summary}
+        _emit(payload, args.as_json)
+        return 0
+    finally:
+        proc.close()
+
+
+def _cmd_serve(args: argparse.Namespace) -> int:
+    server = create_server(
+        host=args.host,
+        port=args.port,
+        profile=args.profile,
+        db_path=args.db,
+        api_key=args.api_key or None,
+    )
+    print(f"Ejicode Firewall dashboard & API listening on http://{args.host}:{args.port} (profile={args.profile})")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nShutting down firewall API server...")
+    finally:
+        server.shutdown()
+        server.server_close()
+        server.processor.close()
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="fwctl",
@@ -336,6 +389,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_events.add_argument("--src-ip", default=None)
     p_events.add_argument("--limit", type=int, default=25)
     p_events.set_defaults(func=_cmd_events)
+
+    p_sim = subparsers.add_parser("simulate", help="Feed synthetic safe lab/demo traffic through engine")
+    p_sim.add_argument("--use-cpp", action="store_true", help="Invoke compiled C++ firewall_capture --mode demo")
+    p_sim.set_defaults(func=_cmd_simulate)
+
+    p_serve = subparsers.add_parser("serve", help="Start HTTP/SSE API and interactive web dashboard")
+    p_serve.add_argument("--host", default="127.0.0.1")
+    p_serve.add_argument("--port", type=int, default=8765)
+    p_serve.add_argument("--api-key", default="")
+    p_serve.set_defaults(func=_cmd_serve)
 
     return parser
 
