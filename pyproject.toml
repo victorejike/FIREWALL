@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ejicode-firewall"
+version = "1.0.0"
+description = "Lightweight real-time host, home-lab, and application firewall with C++ DPI, Python IDS/enforcer, CLI, and app SDKs."
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = []
+
+[project.scripts]
+fwctl = "cli.fwctl:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["cli*", "middleware*", "sdk*"]
