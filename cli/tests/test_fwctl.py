@@ -64,6 +64,29 @@ class FwctlTests(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertTrue(json.loads(unban_out)["unbanned"])
 
+    def test_simulate_events_and_alerts_flow(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db = str(Path(tmp) / "fw.db")
+            code, sim_out = self._run_cli("--db", db, "--json", "simulate")
+            self.assertEqual(code, 0)
+            sim = json.loads(sim_out)
+            self.assertGreaterEqual(sim["processed"], 20)
+            self.assertGreater(sim["summary"]["blocked_events"], 0)
+
+            code, ev_out = self._run_cli("--db", db, "--json", "events", "--action", "block", "--limit", "5")
+            self.assertEqual(code, 0)
+            self.assertGreater(len(json.loads(ev_out)["events"]), 0)
+
+            code, alerts_out = self._run_cli("--db", db, "--json", "alerts", "--unack")
+            self.assertEqual(code, 0)
+            alerts = json.loads(alerts_out)["alerts"]
+            self.assertGreaterEqual(len(alerts), 1)
+
+            alert_id = str(alerts[0]["id"])
+            code, ack_out = self._run_cli("--db", db, "--json", "alerts", "--ack", alert_id)
+            self.assertEqual(code, 0)
+            self.assertTrue(json.loads(ack_out)["acknowledged"])
+
 
 if __name__ == "__main__":
     unittest.main()
