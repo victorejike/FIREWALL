@@ -94,6 +94,38 @@ class FirewallGuard:
     def resolve_ip(self, remote_addr: str, headers: Optional[Mapping[str, str]] = None) -> str:
         return extract_client_ip(remote_addr, headers or {}, self._proxy_nets)
 
+    def ban_ip(self, client_ip: str, ttl_sec: Optional[int] = None) -> None:
+        ttl = ttl_sec if ttl_sec is not None else self.config.auto_ban_sec
+        with self._lock:
+            self._bans[client_ip] = time.monotonic() + max(1, ttl)
+
+    def unban_ip(self, client_ip: str) -> bool:
+        with self._lock:
+            return self._bans.pop(client_ip, None) is not None
+
+    def _check_rate_limit(self, client_ip: str, now: float) -> Tuple[bool, int]:
+        limit = self.config.max_requests_per_window
+        window = max(1, self.config.window_sec)
+        if limit <= 0:
+            return True, 0
+        with self._lock:
+            expires = self._bans.get(client_ip)
+            if expires is not None:
+                if now < expires:
+                    return False, 0
+                del self._bans[client_ip]
+
+            bucket = self._hits.setdefault(client_ip, deque())
+            cutoff = now - window
+            while bucket and bucket[0] <= cutoff:
+                bucket.popleft()
+            if len(bucket) >= limit:
+                if self.config.auto_ban_sec > 0:
+                    self._bans[client_ip] = now + self.config.auto_ban_sec
+                return False, 0
+            bucket.append(now)
+            return True, max(0, limit - len(bucket))
+
     def inspect_request(
         self,
         remote_addr: str,
@@ -107,4 +139,14 @@ class FirewallGuard:
             return GuardDecision(False, 403, "Blocked by application CIDR policy", client_ip)
         if _ip_in_networks(client_ip, self._allow_nets):
             return GuardDecision(True, 200, "Allowlisted CIDR", client_ip, self.config.max_requests_per_window)
-        return GuardDecision(True, 200, "Allowed", client_ip, self.config.max_requests_per_window)
+
+        now = time.monotonic()
+        with self._lock:
+            expires = self._bans.get(client_ip)
+            if expires is not None and now < expires:
+                return GuardDecision(False, 403, "Temporarily banned by rate/probe guard", client_ip, 0)
+
+        allowed, remaining = self._check_rate_limit(client_ip, now)
+        if not allowed:
+            return GuardDecision(False, 429, "Rate limit exceeded", client_ip, 0)
+        return GuardDecision(True, 200, "Allowed", client_ip, remaining)
