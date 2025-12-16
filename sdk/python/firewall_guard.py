@@ -5,9 +5,18 @@ from __future__ import annotations
 from collections import deque
 from dataclasses import dataclass, field
 import ipaddress
+import re
 import threading
 import time
 from typing import Any, Callable, Deque, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+from urllib.parse import unquote
+
+
+_SUSPICIOUS_PATH_RE = re.compile(
+    r"(\.\./|\.\.\\|/etc/passwd|/.env\b|/\.git/|/wp-login\.php|/phpmyadmin|<\s*script\b|union\s+select)",
+    re.IGNORECASE,
+)
+_SCANNER_UA_RE = re.compile(r"(sqlmap|nikto|nessus|masscan|acunetix)", re.IGNORECASE)
 
 
 @dataclass
@@ -146,7 +155,24 @@ class FirewallGuard:
             if expires is not None and now < expires:
                 return GuardDecision(False, 403, "Temporarily banned by rate/probe guard", client_ip, 0)
 
+        if self.config.inspect_probes:
+            probe_reason = self._detect_probe(path, query, headers or {})
+            if probe_reason:
+                self.ban_ip(client_ip)
+                return GuardDecision(False, 403, probe_reason, client_ip, 0)
+
         allowed, remaining = self._check_rate_limit(client_ip, now)
         if not allowed:
             return GuardDecision(False, 429, "Rate limit exceeded", client_ip, 0)
         return GuardDecision(True, 200, "Allowed", client_ip, remaining)
+
+    @staticmethod
+    def _detect_probe(path: str, query: str, headers: Mapping[str, str]) -> Optional[str]:
+        decoded = unquote(f"{path}?{query}" if query else path)
+        if _SUSPICIOUS_PATH_RE.search(decoded):
+            return "Blocked suspicious probe signature"
+        lowered = {k.lower(): v for k, v in headers.items()}
+        ua = lowered.get("user-agent", "")
+        if ua and _SCANNER_UA_RE.search(ua):
+            return "Blocked known vulnerability scanner User-Agent"
+        return None
