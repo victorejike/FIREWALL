@@ -5,11 +5,13 @@ from __future__ import annotations
 from collections import deque
 from dataclasses import dataclass, field
 import ipaddress
+import json
 import re
 import threading
 import time
 from typing import Any, Callable, Deque, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 from urllib.parse import unquote
+from urllib.request import Request, urlopen
 
 
 _SUSPICIOUS_PATH_RE = re.compile(
@@ -176,3 +178,75 @@ class FirewallGuard:
         if ua and _SCANNER_UA_RE.search(ua):
             return "Blocked known vulnerability scanner User-Agent"
         return None
+
+    def _report_decision(self, decision: GuardDecision, dst_port: int = 80) -> None:
+        if not self.config.report_url:
+            return
+        payload = json.dumps({
+            "src_ip": decision.client_ip,
+            "dst_ip": "127.0.0.1",
+            "protocol": "tcp",
+            "dst_port": dst_port,
+            "direction": "inbound",
+            "timestamp_ms": int(time.time() * 1000),
+        }).encode("utf-8")
+
+        def _send() -> None:
+            try:
+                headers = {"Content-Type": "application/json"}
+                if self.config.report_api_key:
+                    headers["X-API-Key"] = self.config.report_api_key
+                req = Request(self.config.report_url, data=payload, headers=headers, method="POST")
+                with urlopen(req, timeout=1.5):
+                    pass
+            except Exception:
+                pass
+
+        threading.Thread(target=_send, daemon=True).start()
+
+    def wsgi_middleware(self, app: Callable[..., Any]) -> Callable[..., Any]:
+        """Wrap any WSGI application (Flask, Django, Gunicorn, stdlib wsgiref)."""
+
+        def wrapped(environ: Dict[str, Any], start_response: Callable[..., Any]) -> Iterable[bytes]:
+            headers: Dict[str, str] = {}
+            for key, val in environ.items():
+                if key.startswith("HTTP_"):
+                    headers[key[5:].replace("_", "-").lower()] = str(val)
+            decision = self.inspect_request(
+                remote_addr=str(environ.get("REMOTE_ADDR", "0.0.0.0")),
+                method=str(environ.get("REQUEST_METHOD", "GET")),
+                path=str(environ.get("PATH_INFO", "/")),
+                query=str(environ.get("QUERY_STRING", "")),
+                headers=headers,
+            )
+            try:
+                port = int(environ.get("SERVER_PORT", 80))
+            except ValueError:
+                port = 80
+            self._report_decision(decision, dst_port=port)
+
+            if not decision.allowed:
+                status_text = "429 Too Many Requests" if decision.status_code == 429 else "403 Forbidden"
+                body = json.dumps({"error": decision.reason, "status": decision.status_code}).encode("utf-8")
+                resp_headers = [
+                    ("Content-Type", "application/json"),
+                    ("Content-Length", str(len(body))),
+                    ("X-Firewall-Decision", "block"),
+                ]
+                for hk, hv in self.config.extra_headers.items():
+                    resp_headers.append((hk, hv))
+                start_response(status_text, resp_headers)
+                return [body]
+
+            def guarded_start_response(status: str, response_headers: List[Tuple[str, str]], exc_info: Any = None) -> Any:
+                merged = list(response_headers)
+                existing = {k.lower() for k, _ in merged}
+                for hk, hv in self.config.extra_headers.items():
+                    if hk.lower() not in existing:
+                        merged.append((hk, hv))
+                merged.append(("X-RateLimit-Remaining", str(decision.remaining)))
+                return start_response(status, merged, exc_info)
+
+            return app(environ, guarded_start_response)
+
+        return wrapped
