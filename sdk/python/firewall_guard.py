@@ -250,3 +250,56 @@ class FirewallGuard:
             return app(environ, guarded_start_response)
 
         return wrapped
+
+    def asgi_middleware(self, app: Callable[..., Any]) -> Callable[..., Any]:
+        """Wrap any ASGI 3 application (FastAPI, Starlette, Quart, Uvicorn)."""
+
+        async def wrapped(scope: Dict[str, Any], receive: Callable[..., Any], send: Callable[..., Any]) -> None:
+            if scope.get("type") != "http":
+                await app(scope, receive, send)
+                return
+
+            client = scope.get("client") or ("0.0.0.0", 0)
+            headers = {
+                k.decode("latin1").lower(): v.decode("latin1")
+                for k, v in (scope.get("headers") or ())
+            }
+            raw_qs = scope.get("query_string") or b""
+            decision = self.inspect_request(
+                remote_addr=str(client[0]),
+                method=str(scope.get("method", "GET")),
+                path=str(scope.get("path", "/")),
+                query=raw_qs.decode("latin1") if isinstance(raw_qs, bytes) else str(raw_qs),
+                headers=headers,
+            )
+            server = scope.get("server") or ("127.0.0.1", 80)
+            self._report_decision(decision, dst_port=int(server[1] or 80))
+
+            if not decision.allowed:
+                body = json.dumps({"error": decision.reason, "status": decision.status_code}).encode("utf-8")
+                raw_headers = [
+                    (b"content-type", b"application/json"),
+                    (b"content-length", str(len(body)).encode("latin1")),
+                    (b"x-firewall-decision", b"block"),
+                ]
+                for hk, hv in self.config.extra_headers.items():
+                    raw_headers.append((hk.lower().encode("latin1"), hv.encode("latin1")))
+                await send({"type": "http.response.start", "status": decision.status_code, "headers": raw_headers})
+                await send({"type": "http.response.body", "body": body})
+                return
+
+            async def guarded_send(message: Dict[str, Any]) -> None:
+                if message.get("type") == "http.response.start":
+                    hdrs = list(message.get("headers") or ())
+                    existing = {k.lower() for k, _ in hdrs}
+                    for hk, hv in self.config.extra_headers.items():
+                        key_b = hk.lower().encode("latin1")
+                        if key_b not in existing:
+                            hdrs.append((key_b, hv.encode("latin1")))
+                    hdrs.append((b"x-ratelimit-remaining", str(decision.remaining).encode("latin1")))
+                    message = {**message, "headers": hdrs}
+                await send(message)
+
+            await app(scope, receive, guarded_send)
+
+        return wrapped
