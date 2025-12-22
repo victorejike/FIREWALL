@@ -1,0 +1,13 @@
+{
+  "name": "@ejicode/firewall-guard",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Zero-dependency Node.js / Express application firewall middleware for Ejicode Firewall.",
+  "main": "./firewallGuard.mjs",
+  "exports": {
+    ".": "./firewallGuard.mjs"
+  },
+  "scripts": {
+    "test": "node ./test_firewall_guard.mjs"
+  }
+}
