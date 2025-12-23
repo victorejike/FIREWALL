@@ -48,3 +48,68 @@ export function ipMatchesCidrList(ip, cidrList = []) {
   }
   return false;
 }
+
+export class FirewallGuard {
+  constructor(options = {}) {
+    this.allowCidrs = (options.allowCidrs || []).map(parseCidr).filter(Boolean);
+    this.blockCidrs = (options.blockCidrs || []).map(parseCidr).filter(Boolean);
+    this.trustedProxies = (options.trustedProxies || ["127.0.0.1/32"]).map(parseCidr).filter(Boolean);
+    this.maxRequests = options.maxRequests ?? 120;
+    this.windowMs = (options.windowSec ?? 60) * 1000;
+    this.autoBanMs = (options.autoBanSec ?? 300) * 1000;
+    this.inspectProbes = options.inspectProbes ?? true;
+    this.reportUrl = options.reportUrl || null;
+    this.reportApiKey = options.reportApiKey || null;
+    this.extraHeaders = {
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+      ...(options.extraHeaders || {}),
+    };
+    this._hits = new Map();
+    this._bans = new Map();
+  }
+
+  resolveIp(remoteAddr = "0.0.0.0", headers = {}) {
+    const base = normalizeIp(remoteAddr);
+    if (this.trustedProxies.length > 0 && ipMatchesCidrList(base, this.trustedProxies)) {
+      const xff = headers["x-forwarded-for"] || headers["X-Forwarded-For"];
+      if (typeof xff === "string" && xff.trim()) {
+        const candidate = normalizeIp(xff.split(",")[0]);
+        if (ipv4ToInt(candidate) !== null) return candidate;
+      }
+    }
+    return base;
+  }
+
+  banIp(ip, ttlSec = 300) {
+    const clean = normalizeIp(ip);
+    this._bans.set(clean, Date.now() + Math.max(1, ttlSec) * 1000);
+  }
+
+  unbanIp(ip) {
+    return this._bans.delete(normalizeIp(ip));
+  }
+
+  _checkRateLimit(clientIp, now) {
+    if (this.maxRequests <= 0) return { allowed: true, remaining: 0 };
+    const banUntil = this._bans.get(clientIp);
+    if (banUntil !== undefined) {
+      if (now < banUntil) return { allowed: false, remaining: 0, banned: true };
+      this._bans.delete(clientIp);
+    }
+
+    const bucket = this._hits.get(clientIp) || [];
+    const cutoff = now - this.windowMs;
+    const active = bucket.filter((ts) => ts > cutoff);
+    if (active.length >= this.maxRequests) {
+      if (this.autoBanMs > 0) {
+        this._bans.set(clientIp, now + this.autoBanMs);
+      }
+      this._hits.set(clientIp, active);
+      return { allowed: false, remaining: 0, banned: false };
+    }
+    active.push(now);
+    this._hits.set(clientIp, active);
+    return { allowed: true, remaining: Math.max(0, this.maxRequests - active.length), banned: false };
+  }
+}
