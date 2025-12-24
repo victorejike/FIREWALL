@@ -2,6 +2,9 @@
  * Zero-dependency Node.js application firewall middleware.
  */
 
+const SUSPICIOUS_URL_RE = /(\.\.\/|\.\.\\|\/etc\/passwd|\/\.env\b|\/\.git\/|\/wp-login\.php|\/phpmyadmin|<\s*script\b|union\s+select)/i;
+const SCANNER_UA_RE = /(sqlmap|nikto|nessus|masscan|acunetix)/i;
+
 export function normalizeIp(rawIp = "") {
   const clean = String(rawIp).trim().split("%")[0];
   if (clean.startsWith("::ffff:")) {
@@ -111,5 +114,61 @@ export class FirewallGuard {
     active.push(now);
     this._hits.set(clientIp, active);
     return { allowed: true, remaining: Math.max(0, this.maxRequests - active.length), banned: false };
+  }
+
+  _detectProbe(url = "/", headers = {}) {
+    let decoded = String(url);
+    try {
+      decoded = decodeURIComponent(decoded);
+    } catch {
+      // keep raw url if malformed percent-encoding (itself suspicious)
+    }
+    if (SUSPICIOUS_URL_RE.test(decoded)) {
+      return "Blocked suspicious probe signature";
+    }
+    const ua = headers["user-agent"] || headers["User-Agent"] || "";
+    if (ua && SCANNER_UA_RE.test(String(ua))) {
+      return "Blocked known vulnerability scanner User-Agent";
+    }
+    return null;
+  }
+
+  inspectRequest(req = {}) {
+    const remote = req.ip || req.socket?.remoteAddress || req.connection?.remoteAddress || "0.0.0.0";
+    const headers = req.headers || {};
+    const clientIp = this.resolveIp(remote, headers);
+
+    if (ipMatchesCidrList(clientIp, this.blockCidrs)) {
+      return { allowed: false, statusCode: 403, reason: "Blocked by application CIDR policy", clientIp, remaining: 0 };
+    }
+    if (ipMatchesCidrList(clientIp, this.allowCidrs)) {
+      return { allowed: true, statusCode: 200, reason: "Allowlisted CIDR", clientIp, remaining: this.maxRequests };
+    }
+
+    const now = Date.now();
+    const banUntil = this._bans.get(clientIp);
+    if (banUntil !== undefined && now < banUntil) {
+      return { allowed: false, statusCode: 403, reason: "Temporarily banned by rate/probe guard", clientIp, remaining: 0 };
+    }
+
+    if (this.inspectProbes) {
+      const probeReason = this._detectProbe(req.originalUrl || req.url || "/", headers);
+      if (probeReason) {
+        if (this.autoBanMs > 0) this._bans.set(clientIp, now + this.autoBanMs);
+        return { allowed: false, statusCode: 403, reason: probeReason, clientIp, remaining: 0 };
+      }
+    }
+
+    const rate = this._checkRateLimit(clientIp, now);
+    if (!rate.allowed) {
+      return {
+        allowed: false,
+        statusCode: rate.banned ? 403 : 429,
+        reason: rate.banned ? "Temporarily banned by rate/probe guard" : "Rate limit exceeded",
+        clientIp,
+        remaining: 0,
+      };
+    }
+    return { allowed: true, statusCode: 200, reason: "Allowed", clientIp, remaining: rate.remaining };
   }
 }
