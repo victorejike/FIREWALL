@@ -171,4 +171,40 @@ export class FirewallGuard {
     }
     return { allowed: true, statusCode: 200, reason: "Allowed", clientIp, remaining: rate.remaining };
   }
+
+  _applyHeaders(res, remaining) {
+    for (const [k, v] of Object.entries(this.extraHeaders)) {
+      if (typeof res.setHeader === "function") {
+        res.setHeader(k, v);
+      }
+    }
+    if (typeof res.setHeader === "function") {
+      res.setHeader("X-RateLimit-Remaining", String(remaining));
+    }
+  }
+
+  /** Express / Connect / Fastify middleware factory. */
+  expressMiddleware() {
+    return (req, res, next) => {
+      const decision = this.inspectRequest(req);
+      this._applyHeaders(res, decision.remaining);
+      if (!decision.allowed) {
+        const body = JSON.stringify({ error: decision.reason, status: decision.statusCode });
+        res.statusCode = decision.statusCode;
+        res.setHeader("Content-Type", "application/json");
+        res.setHeader("X-Firewall-Decision", "block");
+        res.end(body);
+        return;
+      }
+      next();
+    };
+  }
+
+  /** Wrap raw Node http.createServer request listeners. */
+  wrapHttpHandler(handler) {
+    return (req, res) => {
+      const middleware = this.expressMiddleware();
+      middleware(req, res, () => handler(req, res));
+    };
+  }
 }
