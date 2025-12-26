@@ -2,6 +2,8 @@
  * Zero-dependency Node.js application firewall middleware.
  */
 
+import fs from "node:fs";
+
 const SUSPICIOUS_URL_RE = /(\.\.\/|\.\.\\|\/etc\/passwd|\/\.env\b|\/\.git\/|\/wp-login\.php|\/phpmyadmin|<\s*script\b|union\s+select)/i;
 const SCANNER_UA_RE = /(sqlmap|nikto|nessus|masscan|acunetix)/i;
 
@@ -206,5 +208,26 @@ export class FirewallGuard {
       const middleware = this.expressMiddleware();
       middleware(req, res, () => handler(req, res));
     };
+  }
+
+  /** Build a FirewallGuard initialized from an Ejicode Firewall JSON ruleset file or object. */
+  static fromProfile(profileInput, overrides = {}) {
+    const data = typeof profileInput === "string"
+      ? JSON.parse(fs.readFileSync(profileInput, "utf8"))
+      : (profileInput || {});
+    const allowCidrs = [];
+    const blockCidrs = [];
+    for (const rule of data.rules || []) {
+      if (rule.enabled === false) continue;
+      if (!rule.src_cidr || rule.src_cidr === "0.0.0.0/0") continue;
+      if (rule.action === "allow") allowCidrs.push(rule.src_cidr);
+      if (rule.action === "block") blockCidrs.push(rule.src_cidr);
+    }
+    return new FirewallGuard({
+      allowCidrs,
+      blockCidrs,
+      autoBanSec: data.thresholds?.auto_ban_ttl_sec ?? 300,
+      ...overrides,
+    });
   }
 }
