@@ -189,6 +189,7 @@ export class FirewallGuard {
   expressMiddleware() {
     return (req, res, next) => {
       const decision = this.inspectRequest(req);
+      this._reportDecision(decision, req.socket?.localPort || 80);
       this._applyHeaders(res, decision.remaining);
       if (!decision.allowed) {
         const body = JSON.stringify({ error: decision.reason, status: decision.statusCode });
@@ -200,6 +201,24 @@ export class FirewallGuard {
       }
       next();
     };
+  }
+
+  _reportDecision(decision, dstPort = 80) {
+    if (!this.reportUrl || typeof fetch !== "function") return;
+    const headers = { "Content-Type": "application/json" };
+    if (this.reportApiKey) headers["X-API-Key"] = this.reportApiKey;
+    fetch(this.reportUrl, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        src_ip: decision.clientIp,
+        dst_ip: "127.0.0.1",
+        protocol: "tcp",
+        dst_port: dstPort,
+        direction: "inbound",
+        timestamp_ms: Date.now(),
+      }),
+    }).catch(() => {});
   }
 
   /** Wrap raw Node http.createServer request listeners. */
