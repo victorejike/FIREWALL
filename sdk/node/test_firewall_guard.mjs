@@ -1,5 +1,8 @@
+import http from "node:http";
+import path from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
 import { FirewallGuard, ipMatchesCidrList } from "./firewallGuard.mjs";
 
 test("CIDR helper matches IPv4 subnets accurately", () => {
@@ -27,4 +30,30 @@ test("FirewallGuard enforces blocklist, allowlist, rate limit, and probe detecti
   const probe = guard.inspectRequest({ ip: "198.51.100.77", url: "/.env" });
   assert.equal(probe.allowed, false);
   assert.equal(probe.statusCode, 403);
+});
+
+test("wrapHttpHandler protects live Node http server and fromProfile loads config", async () => {
+  const dir = path.dirname(fileURLToPath(import.meta.url));
+  const profilePath = path.resolve(dir, "../../config/profiles/home-network.json");
+  const guard = FirewallGuard.fromProfile(profilePath, { maxRequests: 10 });
+
+  const server = http.createServer(
+    guard.wrapHttpHandler((_req, res) => {
+      res.statusCode = 200;
+      res.end("ok");
+    })
+  );
+
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  try {
+    const okRes = await fetch(`http://127.0.0.1:${port}/hello`);
+    assert.equal(okRes.status, 200);
+    assert.equal(okRes.headers.get("x-frame-options"), "DENY");
+
+    const blockedRes = await fetch(`http://127.0.0.1:${port}/wp-login.php`);
+    assert.equal(blockedRes.status, 403);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
 });
