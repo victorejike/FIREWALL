@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ejicode Firewall — Real-Time Telemetry &amp; Policy Console</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">FW</span>
+      <div>
+        <h1>Ejicode Firewall</h1>
+        <p class="subtitle">Real-time packet inspection, IDS alerts, &amp; Linux policy enforcement</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span id="conn-badge" class="badge badge-muted">Connecting...</span>
+      <label class="inline-select">
+        <span>Profile</span>
+        <select id="profile-select" aria-label="Firewall profile"></select>
+      </label>
+      <button id="btn-simulate" class="btn btn-secondary" type="button">Inject Demo Burst</button>
+      <button id="btn-preview-policy" class="btn btn-secondary" type="button">Policy Script</button>
+      <button id="btn-api-key" class="btn btn-ghost" type="button">API Key</button>
+    </div>
+  </header>
+
+  <main class="dashboard">
+    <section id="kpi-row" class="kpi-grid" aria-label="Firewall metrics">
+      <article class="kpi-card">
+        <span class="kpi-label">Total Packets</span>
+        <strong id="kpi-total" class="kpi-value">0</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Allowed</span>
+        <strong id="kpi-allowed" class="kpi-value text-allow">0</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Blocked</span>
+        <strong id="kpi-blocked" class="kpi-value text-block">0</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Active Bans</span>
+        <strong id="kpi-bans" class="kpi-value text-warn">0</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Open Alerts</span>
+        <strong id="kpi-alerts" class="kpi-value text-warn">0</strong>
+      </article>
+    </section>
+
+    <div class="main-grid">
+      <section class="panel panel-wide" id="events-panel"></section>
+      <section class="panel" id="charts-panel"></section>
+      <section class="panel panel-wide" id="rules-panel"></section>
+      <section class="panel" id="bans-alerts-panel"></section>
+    </div>
+  </main>
+
+  <div id="modal-root" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="modal-title">Policy Preview</h2>
+        <button id="modal-close" class="btn btn-ghost" type="button">Close</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <div id="toast-root" class="toast-root" aria-live="polite"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
