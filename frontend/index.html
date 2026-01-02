@@ -52,10 +52,95 @@
     </section>
 
     <div class="main-grid">
-      <section class="panel panel-wide" id="events-panel"></section>
-      <section class="panel" id="charts-panel"></section>
-      <section class="panel panel-wide" id="rules-panel"></section>
-      <section class="panel" id="bans-alerts-panel"></section>
+      <section class="panel panel-wide" id="events-panel">
+        <div class="panel-head">
+          <h2>Live Packet Feed</h2>
+          <div class="chip-group" role="group" aria-label="Filter packet events">
+            <button class="chip active" data-filter="all" type="button">All</button>
+            <button class="chip" data-filter="allow" type="button">Allowed</button>
+            <button class="chip" data-filter="block" type="button">Blocked</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Action</th>
+                <th>Proto</th>
+                <th>Source</th>
+                <th>Destination</th>
+                <th>Rule / Reason</th>
+              </tr>
+            </thead>
+            <tbody id="events-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel" id="charts-panel">
+        <div class="panel-head">
+          <h2>Traffic Mix</h2>
+          <span id="backend-pill" class="badge badge-muted">backend: --</span>
+        </div>
+        <div id="traffic-bars" class="bars-stack"></div>
+        <h3 class="subhead">Top Blocked Sources</h3>
+        <ul id="top-blocked-list" class="mini-list"></ul>
+      </section>
+
+      <section class="panel panel-wide" id="rules-panel">
+        <div class="panel-head">
+          <h2>Firewall Policy Rules</h2>
+          <span id="policy-defaults" class="muted-meta">default inbound: block | outbound: allow</span>
+        </div>
+        <form id="rule-form" class="inline-form">
+          <input id="rule-id" type="text" placeholder="Rule ID (e.g. allow-home-nas)" required>
+          <select id="rule-action" aria-label="Rule action">
+            <option value="allow">Allow</option>
+            <option value="block">Block</option>
+            <option value="rate_limit">Rate Limit</option>
+          </select>
+          <select id="rule-proto" aria-label="Protocol">
+            <option value="tcp">TCP</option>
+            <option value="udp">UDP</option>
+            <option value="icmp">ICMP</option>
+            <option value="any">ANY</option>
+          </select>
+          <input id="rule-port" type="text" placeholder="Port (e.g. 443)">
+          <input id="rule-cidr" type="text" placeholder="Source CIDR (e.g. 192.168.1.0/24)">
+          <button class="btn btn-primary" type="submit">Add Rule</button>
+        </form>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Priority</th>
+                <th>ID</th>
+                <th>Action</th>
+                <th>Match</th>
+                <th>Hits / State</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="rules-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel" id="bans-alerts-panel">
+        <div class="panel-head">
+          <h2>Security Alerts &amp; Dynamic Bans</h2>
+        </div>
+        <form id="ban-form" class="inline-form compact">
+          <input id="ban-ip" type="text" placeholder="Ban IP (e.g. 203.0.113.50)" required>
+          <input id="ban-ttl" type="number" min="10" value="900" title="TTL seconds">
+          <button class="btn btn-danger" type="submit">Ban IP</button>
+        </form>
+        <h3 class="subhead">Active IP Bans</h3>
+        <ul id="bans-list" class="mini-list"></ul>
+        <h3 class="subhead">IDS Alerts</h3>
+        <ul id="alerts-list" class="mini-list"></ul>
+      </section>
     </div>
   </main>
 
