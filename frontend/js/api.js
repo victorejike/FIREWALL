@@ -49,3 +49,25 @@ export async function apiFetch(path, options = {}) {
   }
   return payload;
 }
+
+export const fetchHealth = () => apiFetch("/api/health");
+export const fetchStats = () => apiFetch("/api/stats");
+export const fetchProfiles = () => apiFetch("/api/profiles");
+export const fetchRules = () => apiFetch("/api/rules");
+export const fetchBans = () => apiFetch("/api/bans");
+
+export function fetchEvents({ action = "", limit = 60 } = {}) {
+  const qs = new URLSearchParams({ limit: String(limit) });
+  if (action && action !== "all") {
+    qs.set("action", action);
+  }
+  return apiFetch(`/api/events?${qs.toString()}`);
+}
+
+export function fetchAlerts({ unacknowledged = false, limit = 30 } = {}) {
+  const qs = new URLSearchParams({
+    limit: String(limit),
+    unacknowledged: unacknowledged ? "true" : "false",
+  });
+  return apiFetch(`/api/alerts?${qs.toString()}`);
+}
