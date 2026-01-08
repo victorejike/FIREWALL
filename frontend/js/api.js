@@ -71,3 +71,32 @@ export function fetchAlerts({ unacknowledged = false, limit = 30 } = {}) {
   });
   return apiFetch(`/api/alerts?${qs.toString()}`);
 }
+
+export const fetchPolicyPreview = () => apiFetch("/api/enforcer/preview");
+
+export const ingestPackets = (packets) =>
+  apiFetch("/api/events/ingest", { method: "POST", body: JSON.stringify({ packets }) });
+
+export const switchProfile = (profile) =>
+  apiFetch("/api/profiles/switch", { method: "POST", body: JSON.stringify({ profile }) });
+
+export const addRule = (rule) =>
+  apiFetch("/api/rules", { method: "POST", body: JSON.stringify(rule) });
+
+export const toggleRule = (ruleId) =>
+  apiFetch(`/api/rules/${encodeURIComponent(ruleId)}/toggle`, { method: "PATCH", body: JSON.stringify({}) });
+
+export const deleteRule = (ruleId) =>
+  apiFetch(`/api/rules/${encodeURIComponent(ruleId)}`, { method: "DELETE" });
+
+export const banIp = (ip, ttlSec = 900, reason = "Blocked via dashboard") =>
+  apiFetch("/api/bans", { method: "POST", body: JSON.stringify({ ip, ttl_sec: ttlSec, reason }) });
+
+export const unbanIp = (ip) =>
+  apiFetch(`/api/bans/${encodeURIComponent(ip)}`, { method: "DELETE" });
+
+export const ackAlert = (alertId) =>
+  apiFetch(`/api/alerts/${encodeURIComponent(String(alertId))}/ack`, { method: "POST", body: JSON.stringify({}) });
+
+export const applyPolicy = (apply = false) =>
+  apiFetch("/api/enforcer/apply", { method: "POST", body: JSON.stringify({ apply }) });
