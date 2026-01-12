@@ -36,3 +36,30 @@ export function renderProfilesSelect(state) {
     .map((p) => `<option value="${escapeHtml(p)}"${p === state.activeProfile ? " selected" : ""}>${escapeHtml(p)}</option>`)
     .join("");
 }
+
+export function renderEventsTable(state) {
+  const tbody = document.getElementById("events-tbody");
+  if (!tbody) return;
+  const filter = state.eventFilter || "all";
+  const rows = (state.events || []).filter((ev) => filter === "all" || ev.action === filter);
+
+  if (rows.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" class="empty-cell">No packet events captured yet. Click "Inject Demo Burst" or run fwctl simulate.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = rows
+    .slice(0, 60)
+    .map((ev) => {
+      const badge = actionBadgeClass(ev.action);
+      return `<tr>
+        <td class="mono">${escapeHtml(formatTime(ev.timestamp_ms))}</td>
+        <td><span class="badge ${badge}">${escapeHtml(ev.action)}</span></td>
+        <td class="mono">${escapeHtml(String(ev.protocol || "").toUpperCase())}</td>
+        <td class="mono">${escapeHtml(ev.src_ip)}:${escapeHtml(ev.src_port || 0)}</td>
+        <td class="mono">${escapeHtml(ev.dst_ip)}:${escapeHtml(ev.dst_port || 0)}</td>
+        <td>${escapeHtml(ev.reason)}</td>
+      </tr>`;
+    })
+    .join("");
+}
