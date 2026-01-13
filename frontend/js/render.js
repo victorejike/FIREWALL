@@ -63,3 +63,52 @@ export function renderEventsTable(state) {
     })
     .join("");
 }
+
+export function renderTrafficMix(state) {
+  const container = document.getElementById("traffic-bars");
+  if (container) {
+    const s = state.stats || {};
+    const total = Math.max(1, Number(s.total_events || 0));
+    const allowPct = Math.round(((s.allowed_events || 0) / total) * 100);
+    const blockPct = Math.round(((s.blocked_events || 0) / total) * 100);
+
+    const protoCounts = { tcp: 0, udp: 0, icmp: 0 };
+    for (const ev of state.events || []) {
+      const p = String(ev.protocol || "").toLowerCase();
+      if (p in protoCounts) protoCounts[p] += 1;
+    }
+    const evTotal = Math.max(1, (state.events || []).length);
+    const tcpPct = Math.round((protoCounts.tcp / evTotal) * 100);
+    const udpPct = Math.round((protoCounts.udp / evTotal) * 100);
+    const icmpPct = Math.round((protoCounts.icmp / evTotal) * 100);
+
+    const barRow = (label, pct, cls = "") => `
+      <div class="bar-row">
+        <div class="bar-meta"><span>${label}</span><span class="mono">${pct}%</span></div>
+        <div class="bar-track"><div class="bar-fill ${cls}" style="width:${pct}%"></div></div>
+      </div>`;
+
+    container.innerHTML = [
+      barRow(`Allowed (${s.allowed_events || 0})`, allowPct, "allow"),
+      barRow(`Blocked (${s.blocked_events || 0})`, blockPct, "block"),
+      barRow("TCP", tcpPct),
+      barRow("UDP", udpPct),
+      barRow("ICMP", icmpPct),
+    ].join("");
+  }
+
+  const list = document.getElementById("top-blocked-list");
+  if (list) {
+    const top = state.stats?.top_blocked_sources || [];
+    if (top.length === 0) {
+      list.innerHTML = '<li class="mini-item"><span class="muted-meta">No blocked sources recorded</span></li>';
+    } else {
+      list.innerHTML = top
+        .map(
+          (item) =>
+            `<li class="mini-item"><span class="mono">${escapeHtml(item.src_ip)}</span><span class="badge badge-block">${escapeHtml(item.blocked_count)}</span></li>`
+        )
+        .join("");
+    }
+  }
+}
