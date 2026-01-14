@@ -112,3 +112,39 @@ export function renderTrafficMix(state) {
     }
   }
 }
+
+export function renderRulesTable(state) {
+  const defaultsEl = document.getElementById("policy-defaults");
+  if (defaultsEl) {
+    const defs = state.defaults || { inbound: "block", outbound: "allow" };
+    defaultsEl.textContent = `default inbound: ${defs.inbound} | outbound: ${defs.outbound}`;
+  }
+
+  const tbody = document.getElementById("rules-tbody");
+  if (!tbody) return;
+  const rules = state.rules || [];
+  if (rules.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" class="empty-cell">No firewall rules defined in active profile.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = rules
+    .map((rule) => {
+      const port = rule.dst_port !== null && rule.dst_port !== undefined ? `:${rule.dst_port}` : ":*";
+      const cidr = rule.src_cidr ? ` from ${rule.src_cidr}` : "";
+      const matchStr = `${String(rule.protocol || "any").toUpperCase()}${port}${cidr} (${rule.direction || "inbound"})`;
+      const stateBadge = rule.enabled ? '<span class="badge badge-ok">ON</span>' : '<span class="badge badge-muted">OFF</span>';
+      return `<tr>
+        <td class="mono">${escapeHtml(rule.priority)}</td>
+        <td class="mono">${escapeHtml(rule.id)}</td>
+        <td><span class="badge ${actionBadgeClass(rule.action)}">${escapeHtml(rule.action)}</span></td>
+        <td class="mono">${escapeHtml(matchStr)}</td>
+        <td>${stateBadge}</td>
+        <td class="actions-cell">
+          <button class="btn btn-sm btn-ghost" data-rule-toggle="${escapeHtml(rule.id)}" type="button">${rule.enabled ? "Disable" : "Enable"}</button>
+          <button class="btn btn-sm btn-danger" data-rule-delete="${escapeHtml(rule.id)}" type="button">Delete</button>
+        </td>
+      </tr>`;
+    })
+    .join("");
+}
