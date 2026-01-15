@@ -148,3 +148,60 @@ export function renderRulesTable(state) {
     })
     .join("");
 }
+
+export function renderBansList(state) {
+  const ul = document.getElementById("bans-list");
+  if (!ul) return;
+  const bans = state.bans || [];
+  if (bans.length === 0) {
+    ul.innerHTML = '<li class="mini-item"><span class="muted-meta">No active IP bans</span></li>';
+    return;
+  }
+  ul.innerHTML = bans
+    .map(
+      (b) => `<li class="mini-item">
+        <div>
+          <strong class="mono">${escapeHtml(b.ip)}</strong>
+          <div class="muted-meta">${escapeHtml(b.reason || "Blocked")}</div>
+        </div>
+        <button class="btn btn-sm btn-ghost" data-unban-ip="${escapeHtml(b.ip)}" type="button">Unban</button>
+      </li>`
+    )
+    .join("");
+}
+
+export function renderAlertsList(state) {
+  const ul = document.getElementById("alerts-list");
+  if (!ul) return;
+  const alerts = state.alerts || [];
+  if (alerts.length === 0) {
+    ul.innerHTML = '<li class="mini-item"><span class="muted-meta">No IDS alerts triggered</span></li>';
+    return;
+  }
+  ul.innerHTML = alerts
+    .slice(0, 15)
+    .map((a) => {
+      const ackBtn = a.acknowledged
+        ? '<span class="badge badge-ok">ACK</span>'
+        : `<button class="btn btn-sm btn-ghost" data-ack-alert="${escapeHtml(a.id)}" type="button">Ack</button>`;
+      return `<li class="mini-item">
+        <div>
+          <span class="badge ${severityBadgeClass(a.severity)}">${escapeHtml(a.severity)}</span>
+          <strong class="mono">${escapeHtml(a.src_ip)}</strong>
+          <div class="muted-meta">${escapeHtml(a.summary)}</div>
+        </div>
+        ${ackBtn}
+      </li>`;
+    })
+    .join("");
+}
+
+export function renderAll(state) {
+  renderKpis(state);
+  renderProfilesSelect(state);
+  renderEventsTable(state);
+  renderTrafficMix(state);
+  renderRulesTable(state);
+  renderBansList(state);
+  renderAlertsList(state);
+}
