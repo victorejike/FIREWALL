@@ -67,3 +67,16 @@ export function openApiKeyPrompt() {
     });
   }
 }
+
+export function openPolicyModal(preview) {
+  const nft = escapeHtml(preview?.nftables_script || "");
+  const ipt = escapeHtml((preview?.iptables_commands || []).join("\n"));
+  openModal(
+    `Kernel Policy Preview (${escapeHtml(preview?.backend || "simulation")})`,
+    `<p class="muted-meta">Generated host firewall commands reflecting your active profile and dynamic bans. Use <code>sudo fwctl apply --apply</code> to commit safely on Linux.</p>
+     <h3 class="subhead">nftables Ruleset</h3>
+     <pre class="code-block">${nft}</pre>
+     <h3 class="subhead">iptables Equivalent</h3>
+     <pre class="code-block">${ipt}</pre>`
+  );
+}
