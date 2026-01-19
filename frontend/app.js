@@ -53,3 +53,34 @@ export async function refreshAll() {
     showToast(`Sync failed: ${err.message}`);
   }
 }
+
+let activeStream = null;
+
+export function connectLiveStream() {
+  if (typeof window === "undefined" || typeof window.EventSource !== "function") {
+    return;
+  }
+  if (activeStream) {
+    activeStream.close();
+  }
+  const source = new window.EventSource("/api/stream");
+  activeStream = source;
+
+  source.onopen = () => updateState({ sseConnected: true });
+  source.onerror = () => {
+    updateState({ sseConnected: false });
+  };
+  source.onmessage = (evt) => {
+    try {
+      const parsed = JSON.parse(evt.data);
+      pushLivePacket(parsed);
+      if (Array.isArray(parsed.alerts) && parsed.alerts.length > 0) {
+        Promise.all([fetchAlerts({ limit: 30 }), fetchBans()]).then(([a, b]) => {
+          updateState({ alerts: a.data || [], bans: b.data || [] });
+        }).catch(() => {});
+      }
+    } catch {
+      // Ignore heartbeat / malformed frames
+    }
+  };
+}
