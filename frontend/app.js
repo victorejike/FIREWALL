@@ -84,3 +84,68 @@ export function connectLiveStream() {
     }
   };
 }
+
+function buildDemoBurstPackets() {
+  const now = Date.now();
+  const list = [
+    { timestamp_ms: now, src_ip: "192.168.1.25", dst_ip: "10.0.0.1", protocol: "tcp", dst_port: 443 },
+    { timestamp_ms: now + 5, src_ip: "192.168.1.30", dst_ip: "10.0.0.1", protocol: "udp", dst_port: 53 },
+    { timestamp_ms: now + 10, src_ip: "203.0.113.55", dst_ip: "10.0.0.1", protocol: "tcp", dst_port: 23 },
+  ];
+  for (let i = 0; i < 18; i += 1) {
+    list.push({
+      timestamp_ms: now + 20 + i,
+      src_ip: "198.51.100.77",
+      dst_ip: "10.0.0.1",
+      protocol: "tcp",
+      dst_port: 4000 + i,
+      syn: true,
+    });
+  }
+  return list;
+}
+
+function bindTopbarActions() {
+  const profileSel = document.getElementById("profile-select");
+  if (profileSel) {
+    profileSel.addEventListener("change", async () => {
+      try {
+        await switchProfile(profileSel.value);
+        showToast(`Switched profile to '${profileSel.value}'`);
+        await refreshAll();
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+  }
+
+  const simBtn = document.getElementById("btn-simulate");
+  if (simBtn) {
+    simBtn.addEventListener("click", async () => {
+      try {
+        await ingestPackets(buildDemoBurstPackets());
+        showToast("Injected 21 demo & probe packets");
+        await refreshAll();
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+  }
+
+  const previewBtn = document.getElementById("btn-preview-policy");
+  if (previewBtn) {
+    previewBtn.addEventListener("click", async () => {
+      try {
+        const resp = await fetchPolicyPreview();
+        openPolicyModal(resp.data);
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+  }
+
+  const keyBtn = document.getElementById("btn-api-key");
+  if (keyBtn) {
+    keyBtn.addEventListener("click", openApiKeyPrompt);
+  }
+}
