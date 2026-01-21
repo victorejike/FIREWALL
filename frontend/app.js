@@ -149,3 +149,59 @@ function bindTopbarActions() {
     keyBtn.addEventListener("click", openApiKeyPrompt);
   }
 }
+
+function bindRuleHandlers() {
+  const form = document.getElementById("rule-form");
+  if (form) {
+    form.addEventListener("submit", async (evt) => {
+      evt.preventDefault();
+      const id = document.getElementById("rule-id")?.value.trim();
+      const action = document.getElementById("rule-action")?.value || "allow";
+      const protocol = document.getElementById("rule-proto")?.value || "tcp";
+      const portRaw = document.getElementById("rule-port")?.value.trim();
+      const cidrRaw = document.getElementById("rule-cidr")?.value.trim();
+      if (!id) return;
+
+      try {
+        await addRule({
+          id,
+          name: `Dashboard rule ${id}`,
+          priority: 25,
+          action,
+          protocol,
+          dst_port: portRaw || null,
+          src_cidr: cidrRaw || null,
+          direction: "inbound",
+        });
+        form.reset();
+        showToast(`Rule '${id}' added`);
+        await refreshAll();
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+  }
+
+  const tbody = document.getElementById("rules-tbody");
+  if (tbody) {
+    tbody.addEventListener("click", async (evt) => {
+      const target = evt.target;
+      if (!(target instanceof HTMLElement)) return;
+      const toggleId = target.getAttribute("data-rule-toggle");
+      const deleteId = target.getAttribute("data-rule-delete");
+      try {
+        if (toggleId) {
+          await toggleRule(toggleId);
+          showToast(`Toggled rule '${toggleId}'`);
+          await refreshAll();
+        } else if (deleteId) {
+          await deleteRule(deleteId);
+          showToast(`Deleted rule '${deleteId}'`);
+          await refreshAll();
+        }
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+  }
+}
