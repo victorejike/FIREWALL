@@ -205,3 +205,48 @@ function bindRuleHandlers() {
     });
   }
 }
+
+function bindBanAndAlertHandlers() {
+  const banForm = document.getElementById("ban-form");
+  if (banForm) {
+    banForm.addEventListener("submit", async (evt) => {
+      evt.preventDefault();
+      const ip = document.getElementById("ban-ip")?.value.trim();
+      const ttl = Number(document.getElementById("ban-ttl")?.value || 900);
+      if (!ip) return;
+      try {
+        await banIp(ip, ttl, "Banned via dashboard console");
+        banForm.reset();
+        const ttlEl = document.getElementById("ban-ttl");
+        if (ttlEl) ttlEl.value = "900";
+        showToast(`Banned ${ip} for ${ttl}s`);
+        await refreshAll();
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+  }
+
+  const panel = document.getElementById("bans-alerts-panel");
+  if (panel) {
+    panel.addEventListener("click", async (evt) => {
+      const target = evt.target;
+      if (!(target instanceof HTMLElement)) return;
+      const unbanTarget = target.getAttribute("data-unban-ip");
+      const ackTarget = target.getAttribute("data-ack-alert");
+      try {
+        if (unbanTarget) {
+          await unbanIp(unbanTarget);
+          showToast(`Unbanned ${unbanTarget}`);
+          await refreshAll();
+        } else if (ackTarget) {
+          await ackAlert(ackTarget);
+          showToast(`Acknowledged alert #${ackTarget}`);
+          await refreshAll();
+        }
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+  }
+}
