@@ -250,3 +250,37 @@ function bindBanAndAlertHandlers() {
     });
   }
 }
+
+function bindFilterChips() {
+  const group = document.querySelector("#events-panel .chip-group");
+  if (!group) return;
+  group.addEventListener("click", (evt) => {
+    const target = evt.target;
+    if (!(target instanceof HTMLElement)) return;
+    const filter = target.getAttribute("data-filter");
+    if (!filter) return;
+    for (const btn of group.querySelectorAll(".chip")) {
+      btn.classList.toggle("active", btn === target);
+    }
+    updateState({ eventFilter: filter });
+  });
+}
+
+export function initDashboard() {
+  initModalDismissHandlers();
+  bindTopbarActions();
+  bindRuleHandlers();
+  bindBanAndAlertHandlers();
+  bindFilterChips();
+  refreshAll();
+  connectLiveStream();
+  window.setInterval(refreshAll, 15000);
+}
+
+if (typeof document !== "undefined") {
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initDashboard);
+  } else {
+    initDashboard();
+  }
+}
