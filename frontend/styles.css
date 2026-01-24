@@ -436,3 +436,31 @@ input {
   color: var(--text-primary);
   font-size: 13px;
 }
+
+.btn-sm {
+  padding: 4px 8px;
+  font-size: 11px;
+}
+
+.actions-cell {
+  display: flex;
+  gap: 6px;
+}
+
+.empty-cell {
+  text-align: center;
+  color: var(--text-muted);
+  padding: 20px 12px !important;
+}
+
+.footer-bar {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 0 24px 24px;
+  color: var(--text-muted);
+  font-size: 12px;
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
