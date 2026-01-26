@@ -199,6 +199,21 @@ class ApiServerTests(unittest.TestCase):
         self.assertIn('firewall_packets_total{action="block",profile="default"} 1', body)
         self.assertIn("firewall_rules_loaded", body)
 
+    def test_static_dashboard_assets_served(self):
+        for rel_path, expected_substr in [
+            ("/", "Ejicode Firewall"),
+            ("/styles.css", "--bg-page"),
+            ("/app.js", "initDashboard"),
+            ("/js/api.js", "apiFetch"),
+        ]:
+            conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+            conn.request("GET", rel_path)
+            resp = conn.getresponse()
+            body = resp.read().decode("utf-8")
+            conn.close()
+            self.assertEqual(resp.status, 200, f"Failed fetching {rel_path}")
+            self.assertIn(expected_substr, body)
+
 
 if __name__ == "__main__":
     unittest.main()
