@@ -275,6 +275,12 @@ export function initDashboard() {
   refreshAll();
   connectLiveStream();
   window.setInterval(refreshAll, 15000);
+  window.addEventListener("keydown", (evt) => {
+    if (evt.shiftKey && evt.key === "R") {
+      refreshAll();
+      showToast("Telemetry refreshed");
+    }
+  });
 }
 
 if (typeof document !== "undefined") {
