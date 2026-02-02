@@ -51,3 +51,87 @@ def telnet_probes(now_ms: int | None = None, count: int = 4) -> List[Dict[str, A
             "syn": True,
         })
     return events
+
+
+def port_scan(now_ms: int | None = None, count: int = 24, src_ip: str = "198.51.100.77") -> List[Dict[str, Any]]:
+    """Simulate TCP SYN horizontal/vertical port scan across distinct ports."""
+    base = now_ms if now_ms is not None else int(time.time() * 1000)
+    return [
+        {
+            "timestamp_ms": base + idx * 2,
+            "src_ip": src_ip,
+            "dst_ip": "10.0.0.1",
+            "protocol": "tcp",
+            "src_port": 50000 + idx,
+            "dst_port": 1000 + idx,
+            "length": 60,
+            "direction": "inbound",
+            "syn": True,
+        }
+        for idx in range(max(16, count))
+    ]
+
+
+def ssh_brute_force(now_ms: int | None = None, count: int = 16, src_ip: str = "203.0.113.99") -> List[Dict[str, Any]]:
+    """Simulate repeated inbound SSH connection attempts targeting TCP port 22."""
+    base = now_ms if now_ms is not None else int(time.time() * 1000)
+    return [
+        {
+            "timestamp_ms": base + idx * 3,
+            "src_ip": src_ip,
+            "dst_ip": "10.0.0.1",
+            "protocol": "tcp",
+            "src_port": 45000 + idx,
+            "dst_port": 22,
+            "length": 64,
+            "direction": "inbound",
+            "syn": True,
+        }
+        for idx in range(max(10, count))
+    ]
+
+
+def syn_flood(now_ms: int | None = None, count: int = 60, src_ip: str = "198.51.100.200") -> List[Dict[str, Any]]:
+    """Simulate a concentrated SYN burst on TCP/443 without ACK flags."""
+    base = now_ms if now_ms is not None else int(time.time() * 1000)
+    return [
+        {
+            "timestamp_ms": base + idx,
+            "src_ip": src_ip,
+            "dst_ip": "10.0.0.1",
+            "protocol": "tcp",
+            "src_port": 30000 + (idx % 500),
+            "dst_port": 443,
+            "length": 54,
+            "direction": "inbound",
+            "syn": True,
+            "ack": False,
+        }
+        for idx in range(max(50, count))
+    ]
+
+
+SCENARIOS = ("normal", "telnet", "port_scan", "ssh_brute", "syn_flood", "all")
+
+
+def build_scenario(name: str, now_ms: int | None = None) -> List[Dict[str, Any]]:
+    base = now_ms if now_ms is not None else int(time.time() * 1000)
+    if name == "normal":
+        return normal_home_lan(base)
+    if name == "telnet":
+        return telnet_probes(base)
+    if name == "port_scan":
+        return port_scan(base)
+    if name == "ssh_brute":
+        return ssh_brute_force(base)
+    if name == "syn_flood":
+        return syn_flood(base)
+    if name == "all":
+        return (
+            normal_home_lan(base)
+            + telnet_probes(base + 100)
+            + port_scan(base + 200)
+            + ssh_brute_force(base + 400)
+            + syn_flood(base + 600)
+        )
+    raise ValueError(f"Unknown scenario '{name}'. Expected one of {SCENARIOS}")
