@@ -3,8 +3,16 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+import sys
 import time
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
+from urllib.request import Request, urlopen
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
 
 
 def normal_home_lan(now_ms: int | None = None, count: int = 8) -> List[Dict[str, Any]]:
@@ -135,3 +143,42 @@ def build_scenario(name: str, now_ms: int | None = None) -> List[Dict[str, Any]]
             + syn_flood(base + 600)
         )
     raise ValueError(f"Unknown scenario '{name}'. Expected one of {SCENARIOS}")
+
+
+def push_to_api(api_url: str, packets: List[Dict[str, Any]], api_key: Optional[str] = None) -> Dict[str, Any]:
+    endpoint = api_url.rstrip("/") + "/api/events/ingest"
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["X-API-Key"] = api_key
+    req = Request(endpoint, data=json.dumps({"packets": packets}).encode("utf-8"), headers=headers, method="POST")
+    with urlopen(req, timeout=10) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def run_simulation(
+    scenario: str = "all",
+    profile: str = "home-lab",
+    db_path: str = "logs/firewall.db",
+    api_url: Optional[str] = None,
+    api_key: Optional[str] = None,
+) -> Dict[str, Any]:
+    packets = build_scenario(scenario)
+    if api_url:
+        resp = push_to_api(api_url, packets, api_key=api_key)
+        return {"mode": "http", "scenario": scenario, "sent": len(packets), "response": resp}
+
+    from middleware.data_processor import FirewallProcessor
+
+    proc = FirewallProcessor(profile_name=profile, db_path=db_path)
+    try:
+        results = [proc.process_packet_dict(pkt) for pkt in packets]
+        summary = proc.storage.get_traffic_summary()
+        return {
+            "mode": "direct",
+            "profile": profile,
+            "scenario": scenario,
+            "processed": len(results),
+            "summary": summary,
+        }
+    finally:
+        proc.close()
