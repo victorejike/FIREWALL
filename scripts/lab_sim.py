@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 from pathlib import Path
 import sys
@@ -182,3 +183,26 @@ def run_simulation(
         }
     finally:
         proc.close()
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description="Safe traffic & attack simulator for Ejicode Firewall labs.")
+    parser.add_argument("--scenario", choices=SCENARIOS, default="all", help="Traffic scenario to replay")
+    parser.add_argument("--profile", default="home-lab", help="Profile for direct engine execution")
+    parser.add_argument("--db", default="logs/firewall.db", help="SQLite DB path for direct execution")
+    parser.add_argument("--target", default=None, help="Live API base URL (e.g. http://127.0.0.1:8765)")
+    parser.add_argument("--api-key", default=None, help="Optional X-API-Key header for HTTP ingest")
+    args = parser.parse_args(argv)
+    out = run_simulation(
+        scenario=args.scenario,
+        profile=args.profile,
+        db_path=args.db,
+        api_url=args.target,
+        api_key=args.api_key,
+    )
+    print(json.dumps(out, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
