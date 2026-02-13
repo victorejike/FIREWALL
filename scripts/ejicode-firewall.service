@@ -1,0 +1,20 @@
+[Unit]
+Description=Ejicode Firewall Telemetry & Enforcement API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/ejicode-firewall
+Environment=FIREWALL_HOST=127.0.0.1
+Environment=FIREWALL_PORT=8765
+Environment=FIREWALL_PROFILE=home-network
+EnvironmentFile=-/opt/ejicode-firewall/.env
+ExecStart=/usr/bin/python3 -m middleware.api_server --host ${FIREWALL_HOST} --port ${FIREWALL_PORT} --profile ${FIREWALL_PROFILE} --db /opt/ejicode-firewall/logs/firewall.db
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
