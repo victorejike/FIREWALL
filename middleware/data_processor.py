@@ -205,3 +205,40 @@ class FirewallProcessor:
             for ip in ips:
                 fh.write(f"{ip}\n")
         return len(ips)
+
+
+def _pipe_main() -> None:
+    import argparse
+    import sys
+    from urllib.request import Request, urlopen
+
+    parser = argparse.ArgumentParser(description="Ingest NDJSON packets from C++ firewall_capture into SQLite or API.")
+    parser.add_argument("--profile", default="default")
+    parser.add_argument("--db", default="logs/firewall.db")
+    parser.add_argument("--target", default="", help="Optional API base URL (e.g. http://127.0.0.1:8765)")
+    parser.add_argument("--api-key", default="")
+    args = parser.parse_args()
+
+    if args.target:
+        endpoint = args.target.rstrip("/") + "/api/events/ingest"
+        for line in sys.stdin:
+            stripped = line.strip()
+            if not stripped or not stripped.startswith("{"):
+                continue
+            headers = {"Content-Type": "application/json"}
+            if args.api_key:
+                headers["X-API-Key"] = args.api_key
+            req = Request(endpoint, data=stripped.encode("utf-8"), headers=headers, method="POST")
+            with urlopen(req, timeout=5):
+                pass
+        return
+
+    proc = FirewallProcessor(profile_name=args.profile, db_path=args.db)
+    try:
+        proc.consume_ndjson_stream(sys.stdin)
+    finally:
+        proc.close()
+
+
+if __name__ == "__main__":
+    _pipe_main()

@@ -1,0 +1,19 @@
+[Unit]
+Description=Ejicode Firewall C++ Packet Capture Collector
+After=ejicode-firewall.service
+Requires=ejicode-firewall.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/ejicode-firewall
+Environment=FIREWALL_IFACE=eth0
+Environment=FIREWALL_PORT=8765
+EnvironmentFile=-/opt/ejicode-firewall/.env
+ExecStart=/bin/sh -c '/opt/ejicode-firewall/backend/bin/firewall_capture --mode live --iface "$FIREWALL_IFACE" --json | /usr/bin/python3 -m middleware.data_processor --target "http://127.0.0.1:${FIREWALL_PORT}"'
+Restart=always
+RestartSec=3
+AmbientCapabilities=CAP_NET_RAW CAP_NET_ADMIN
+CapabilityBoundingSet=CAP_NET_RAW CAP_NET_ADMIN
+
+[Install]
+WantedBy=multi-user.target
