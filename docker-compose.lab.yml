@@ -1,0 +1,27 @@
+services:
+  firewall:
+    build: .
+    container_name: ejicode-firewall
+    ports:
+      - "8765:8765"
+    environment:
+      FIREWALL_HOST: "0.0.0.0"
+      FIREWALL_PORT: "8765"
+      FIREWALL_PROFILE: "${FIREWALL_PROFILE:-home-lab}"
+      FIREWALL_API_KEY: "${FIREWALL_API_KEY:-}"
+    volumes:
+      - ./config:/app/config:ro
+      - firewall_logs:/app/logs
+    restart: unless-stopped
+
+  lab-traffic:
+    build: .
+    depends_on:
+      - firewall
+    profiles: ["demo"]
+    entrypoint: ["sh", "-c"]
+    command:
+      - "sleep 2 && python3 scripts/lab_sim.py --scenario all --target http://firewall:8765"
+
+volumes:
+  firewall_logs:
