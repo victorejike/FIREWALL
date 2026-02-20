@@ -37,6 +37,10 @@ class LabSimTests(unittest.TestCase):
             server.server_close()
             server.processor.close()
 
+    def test_unknown_scenario_raises_value_error(self):
+        with self.assertRaises(ValueError):
+            build_scenario("nonexistent")
+
 
 if __name__ == "__main__":
     unittest.main()
