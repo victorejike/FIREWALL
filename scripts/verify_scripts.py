@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 from pathlib import Path
+import json
+import os
 import subprocess
 import sys
 
@@ -31,9 +33,24 @@ def check_deploy_manifests() -> None:
         assert "[Unit]" in text and "[Service]" in text and "[Install]" in text
 
 
+def check_live_preflight() -> None:
+    env = {**os.environ, "PYTHONPATH": str(ROOT_DIR)}
+    subprocess.run(["bash", str(ROOT_DIR / "scripts" / "check_env.sh")], check=True, env=env)
+    proc = subprocess.run(
+        [sys.executable, str(ROOT_DIR / "cli" / "fwctl.py"), "--profile", "home-lab", "--db", ":memory:", "--json", "apply"],
+        capture_output=True,
+        text=True,
+        check=True,
+        env=env,
+    )
+    payload = json.loads(proc.stdout)
+    assert payload["dry_run"] is True
+
+
 def main() -> int:
     check_shell_scripts()
     check_deploy_manifests()
+    check_live_preflight()
     print("All ops scripts and deployment manifests passed verification.")
     return 0
 
