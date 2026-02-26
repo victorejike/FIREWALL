@@ -1,7 +1,9 @@
 import threading
 import unittest
 from middleware.api_server import create_server
+from middleware.config_loader import validate_ruleset
 from scripts.lab_sim import SCENARIOS, build_scenario, run_simulation
+from scripts.setup_home_lab_vlan import build_home_lab_ruleset
 
 
 class LabSimTests(unittest.TestCase):
@@ -40,6 +42,22 @@ class LabSimTests(unittest.TestCase):
     def test_unknown_scenario_raises_value_error(self):
         with self.assertRaises(ValueError):
             build_scenario("nonexistent")
+
+    def test_setup_home_lab_vlan_generates_schema_valid_ruleset(self):
+        ruleset = build_home_lab_ruleset(
+            mgmt_cidr="10.20.30.0/24",
+            docker_cidr="172.22.0.0/16",
+            wireguard_port=51821,
+            extra_tcp_ports=[8006, 3000],
+        )
+        validate_ruleset(ruleset)
+        ids = {r["id"] for r in ruleset["rules"]}
+        self.assertIn("allow-custom-mgmt-vlan", ids)
+        self.assertIn("allow-lab-tcp-8006", ids)
+        self.assertIn("allow-lab-tcp-3000", ids)
+
+        with self.assertRaises(ValueError):
+            build_home_lab_ruleset(mgmt_cidr="not-a-cidr")
 
 
 if __name__ == "__main__":
