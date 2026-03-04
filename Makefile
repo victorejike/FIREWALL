@@ -10,6 +10,7 @@ test: build
 	PYTHONPATH=. python3 middleware/tests/run_all.py
 	PYTHONPATH=. python3 -m unittest discover -s cli/tests -t . -v
 	PYTHONPATH=. python3 -m unittest discover -s sdk/python -t . -p "test_*.py" -v
+	PYTHONPATH=. python3 -m unittest discover -s tests -t . -v
 	node sdk/node/test_firewall_guard.mjs
 	node frontend/tests/verify_frontend.mjs
 	python3 scripts/verify_scripts.py
