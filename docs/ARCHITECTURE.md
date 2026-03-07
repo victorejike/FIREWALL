@@ -32,3 +32,10 @@ Ejicode Firewall combines high-speed packet metadata inspection, stateful intrus
 2. **`middleware/` (Python 3):** Evaluates JSON profiles (`config/profiles/*.json`), detects port scans / SYN floods / SSH brute force / ICMP sweeps, records SQLite telemetry, serves REST + SSE APIs, and generates `nftables`/`iptables` scripts.
 3. **`sdk/` (Python & Node.js):** Lightweight WSGI/ASGI/Express/HTTP middleware for application-layer protection inside developers' own services.
 4. **`cli/` & `frontend/`:** `fwctl` terminal control and a zero-build dark-mode dashboard.
+
+## Security & Operational Guarantees
+
+- **Safe Dry-Run Default:** Both `fwctl apply` and `/api/enforcer/apply` preview generated `nftables`/`iptables` scripts unless explicitly given `--apply` (`apply: true`) by a privileged operator.
+- **Zero Lockout in Simulation/Testing:** All host tests, `lab_sim.py` drills, and HTTP dashboard previews operate cleanly in user space without altering host networking.
+- **Constant-Time API Key Enforcement:** Optional `--api-key` (`X-API-Key` or `Authorization: Bearer ...`) uses `hmac.compare_digest` before executing mutating endpoints.
+- **Least Privilege Capture:** Granting `CAP_NET_RAW` and `CAP_NET_ADMIN` to `backend/bin/firewall_capture` lets the dashboard server run as an unprivileged service user.
