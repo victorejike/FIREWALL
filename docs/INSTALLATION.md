@@ -1,30 +1,32 @@
 # Installation Guide
 
-## Prerequisites
+Ejicode Firewall has zero external third-party Python or Node package dependencies and compiles its C++17 packet engine using only standard system headers.
 
-- Linux operating system (Ubuntu/Debian recommended)
-- Python 3.6 or higher
-- GCC/G++ compiler
-- libpcap development libraries
+## 1. System Prerequisites
 
-## Step-by-Step Installation
+On Ubuntu, Debian, or Raspberry Pi OS:
 
-1. Clone the repository:
-   `bash
-   git clone https://github.com/victorejike/real-time-firewall-monitor.git
-   cd real-time-firewall-monitor
+```bash
+sudo apt-get update
+sudo apt-get install -y g++ make python3 nftables
+```
 
-   sudo apt-get update
-sudo apt-get install -y libpcap-dev python3 python3-pip sqlite3
+Optional tools:
+- `nodejs` (v18+) if using the `@ejicode/firewall-guard` Node.js SDK or running frontend unit tests
+- `docker` & Docker Compose if running the containerized home-lab sandbox
 
-pip3 install -r middleware/requirements.txt
+## 2. Host Installation (From Source)
 
-cd backend
-make
-cd ..
-python3 middleware/data_processor.py
+```bash
+git clone https://github.com/victorejike/FIREWALL.git
+cd FIREWALL
 
-chmod +x scripts/start_system.sh
-./scripts/start_system.sh
+# Compile C++ engine, run unit tests, and validate all firewall profiles
+bash scripts/install.sh
+```
 
-sudo setcap cap_net_raw,cap_net_admin=eip backend/firewall_capture
+To also install the `fwctl` CLI command globally/in your active virtualenv:
+
+```bash
+bash scripts/install.sh --install-cli
+```
