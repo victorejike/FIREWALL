@@ -30,3 +30,32 @@ To also install the `fwctl` CLI command globally/in your active virtualenv:
 ```bash
 bash scripts/install.sh --install-cli
 ```
+
+## 3. Install into Your Own Software Project
+
+### Python Applications (Flask, FastAPI, Django, Gunicorn)
+
+```bash
+pip install --no-build-isolation --no-deps -e /path/to/FIREWALL
+```
+
+Then import `from sdk.python import FirewallGuard, GuardConfig`. See [`PROJECT_INTEGRATION.md`](./PROJECT_INTEGRATION.md) for copy-paste middleware snippets.
+
+### Node.js / Express Applications
+
+```bash
+npm install /path/to/FIREWALL/sdk/node
+```
+
+Or import directly via relative path in ESM projects:
+
+```js
+import { FirewallGuard } from "../FIREWALL/sdk/node/firewallGuard.mjs";
+```
+
+## 4. Docker / Sandboxed Deployment
+
+```bash
+cp .env.example .env
+docker compose -f docker-compose.lab.yml up -d --build
+```
