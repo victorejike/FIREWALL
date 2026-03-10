@@ -59,3 +59,23 @@ import { FirewallGuard } from "../FIREWALL/sdk/node/firewallGuard.mjs";
 cp .env.example .env
 docker compose -f docker-compose.lab.yml up -d --build
 ```
+
+## 5. Run as a Linux Background Service (`systemd`)
+
+```bash
+sudo mkdir -p /opt/ejicode-firewall
+sudo cp -r . /opt/ejicode-firewall
+sudo cp /opt/ejicode-firewall/.env.example /opt/ejicode-firewall/.env
+sudo cp /opt/ejicode-firewall/scripts/ejicode-firewall.service /etc/systemd/system/
+sudo cp /opt/ejicode-firewall/scripts/ejicode-capture.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now ejicode-firewall ejicode-capture
+```
+
+## 6. Verify Installation
+
+```bash
+make test
+```
+
+Running `make test` compiles the C++ engine, runs all C++, Python middleware, `fwctl` CLI, Python/Node SDK, frontend verification, and operational script checks.
