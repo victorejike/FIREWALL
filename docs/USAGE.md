@@ -31,3 +31,24 @@ python3 cli/fwctl.py unban 203.0.113.55
 python3 cli/fwctl.py events --action block --limit 20
 python3 cli/fwctl.py alerts --unack
 ```
+
+## 3. HTTP REST & SSE API Reference
+
+| Method & Path | Description | Auth Required |
+| --- | --- | --- |
+| `GET /api/health` | Engine health, active profile, detected Linux backend | No |
+| `GET /api/stats` | Traffic totals, active bans, unacked alerts, top blocked IPs | No |
+| `GET /api/events?action=block&limit=50` | Filter historical packet logs | No |
+| `GET /api/stream` | Server-Sent Events live packet & alert feed | No |
+| `GET /metrics` | Prometheus text exposition telemetry | No |
+| `POST /api/rules` | Create a new allow / block / rate_limit rule | Yes (if `--api-key` set) |
+| `POST /api/bans` | Ban an IP address with `ttl_sec` | Yes (if `--api-key` set) |
+| `POST /api/profiles/switch` | Hot-switch profile while preserving active bans | Yes (if `--api-key` set) |
+
+```bash
+curl -s http://127.0.0.1:8765/api/stats
+curl -X POST http://127.0.0.1:8765/api/bans \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: your-secret" \
+  -d '{"ip":"203.0.113.90","ttl_sec":600}'
+```
