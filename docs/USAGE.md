@@ -52,3 +52,22 @@ curl -X POST http://127.0.0.1:8765/api/bans \
   -H "X-API-Key: your-secret" \
   -d '{"ip":"203.0.113.90","ttl_sec":600}'
 ```
+
+## 4. Safe Kernel Enforcement (`nftables` / `iptables`) & Backups
+
+Always inspect generated host firewall rules first (dry-run is the default):
+
+```bash
+# Preview generated nftables/iptables script safely
+python3 cli/fwctl.py --profile home-network apply
+
+# Commit rules to kernel only when satisfied (requires root)
+sudo python3 cli/fwctl.py --profile home-network apply --apply
+```
+
+Before changing production rules, snapshot and restore safely:
+
+```bash
+bash scripts/backup_rules.sh
+bash scripts/restore_rules.sh backups/firewall-backup-*.tar.gz
+```
