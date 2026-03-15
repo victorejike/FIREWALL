@@ -17,3 +17,24 @@ bash scripts/start_system.sh --profile home-network --port 8765
 ```
 
 Open `http://127.0.0.1:8765` (or via SSH port forward `ssh -L 8765:127.0.0.1:8765 pi@192.168.1.10`) to monitor household network events in real time.
+
+## Live Capture & Router Checklist
+
+1. Find your active wired or Wi-Fi interface name (`eth0`, `wlan0`, `enp3s0`):
+   ```bash
+   ip -brief link
+   ```
+2. Stream live packets from the C++ inspector into the running dashboard:
+   ```bash
+   sudo ./backend/bin/firewall_capture --mode live --iface eth0 --json \
+     | python3 -m middleware.data_processor --target http://127.0.0.1:8765
+   ```
+3. Allow your exact router/NAS subnet and verify the `nftables` output safely:
+   ```bash
+   python3 cli/fwctl.py --profile home-network allow 192.168.1.0/24
+   python3 cli/fwctl.py --profile home-network apply
+   ```
+4. Apply kernel enforcement only after confirming your SSH/LAN rule appears cleanly:
+   ```bash
+   sudo python3 cli/fwctl.py --profile home-network apply --apply
+   ```
