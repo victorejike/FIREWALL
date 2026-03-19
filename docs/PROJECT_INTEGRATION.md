@@ -51,3 +51,25 @@ const guard = FirewallGuard.fromProfile("./config/profiles/app-server.json", {
 });
 app.use(guard.expressMiddleware());
 ```
+
+## 3. Running Behind Nginx, Caddy, or Traefik (`X-Forwarded-For`)
+
+To prevent IP spoofing from untrusted callers while still seeing real client IPs behind a local reverse proxy, restrict `trusted_proxies`:
+
+```python
+guard = FirewallGuard(GuardConfig(
+    trusted_proxies=("127.0.0.1/32", "172.18.0.0/16"),
+    report_url="http://127.0.0.1:8765/api/events/ingest",
+    report_api_key="your-dashboard-api-key",
+))
+```
+
+And in Node.js:
+
+```js
+const guard = new FirewallGuard({
+  trustedProxies: ["127.0.0.1/32", "172.18.0.0/16"],
+  reportUrl: "http://127.0.0.1:8765/api/events/ingest",
+  reportApiKey: process.env.FIREWALL_API_KEY,
+});
+```
