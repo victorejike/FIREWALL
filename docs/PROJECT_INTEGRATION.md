@@ -73,3 +73,21 @@ const guard = new FirewallGuard({
   reportApiKey: process.env.FIREWALL_API_KEY,
 });
 ```
+
+## 4. Prometheus Monitoring Integration
+
+Scrape live packet allow/block counters, active bans, and open IDS alerts directly from `/metrics`:
+
+```yaml
+scrape_configs:
+  - job_name: ejicode-firewall
+    scrape_interval: 10s
+    static_configs:
+      - targets: ["127.0.0.1:8765"]
+```
+
+Or export metrics from the C++ engine alone:
+
+```bash
+./backend/bin/firewall_capture --mode demo --metrics-format prom
+```
