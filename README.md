@@ -1,49 +1,29 @@
-# Real-Time Firewall Monitoring System
+# Ejicode Firewall
 
-A comprehensive real-time firewall monitoring system with C++ backend, Python middleware, and JavaScript/HTML frontend.
+A real-time, zero-dependency firewall, intrusion detection system (IDS), application-layer guard SDK, and telemetry dashboard built with **C++17**, **Python 3**, **Node.js ESM**, and **Linux `nftables`/`iptables`**.
 
-## Features
+Designed so anyone can install and use it across three workflows:
 
-- Real-time packet capture and analysis
-- Web-based dashboard for monitoring
-- Security alert system
-- Traffic visualization charts
-- Block/allow rules configuration
+| Use Case | How You Run It | Key Guide |
+| --- | --- | --- |
+| **In Your Own Project** | Embed `sdk/python` (Flask, FastAPI, Django) or `sdk/node` (Express, `node:http`) directly inside your web app | [Project Integration Guide](docs/PROJECT_INTEGRATION.md) |
+| **On Your Home Network** | Protect a Raspberry Pi, Linux desktop, or LAN gateway with the `home-network` profile and web console | [Home Network Guide](docs/HOME_NETWORK.md) |
+| **In Your Home Lab** | Segment VLANs, Docker bridges, Proxmox nodes, and WireGuard VPNs + replay safe attack drills (`lab_sim.py`) | [Home Lab Guide](docs/HOME_LAB.md) |
 
-## Architecture
-## Components
+## Architecture Overview
 
-1. Backend (C++): Packet capture and processing using libpcap
-2. Middleware (Python): WebSocket API server and data processing
-3. Frontend (HTML/JS/CSS): Interactive web dashboard with real-time updates
-
-## Installation
-
-See [INSTALLATION.md](docs/INSTALLATION.md) for detailed installation instructions.
-
-## Usage
-
-See [USAGE.md](docs/USAGE.md) for usage instructions.
-
-## Configuration
-
-Edit config/firewall_rules.json to modify firewall rules and settings.
-
-## Requirements
-
-- Linux system (for packet capture)
-- libpcap development libraries
-- Python 3.6+
-- Modern web browser with WebSocket support
-
-## License
-
-MIT License - See [LICENSE](LICENSE) for details.
-
-## Contributing
-
-1. Fork the repository
-2. Create a feature branch (git checkout -b feature/amazing-feature)
-3. Commit your changes (git commit -m 'Add some amazing feature')
-4. Push to the branch (git push origin feature/amazing-feature)
-5. Open a Pull Request
+```text
+  NIC / PCAP / Demo Frames       Your App (Flask / FastAPI / Express)
+            |                                     |
+            v                                     v
+  [ C++17 firewall_capture ]            [ Python / Node App SDK ]
+   Ethernet / 802.1Q / L3 / L4           CIDR, Rate Limit, Probe Block
+            |                                     |
+            +---------> [ Python Middleware ] <---+
+                        Rule Engine + IDS + SQLite WAL
+                                  |
+            +---------------------+---------------------+
+            v                                           v
+  [ Web Dashboard & HTTP/SSE API ]          [ Linux Kernel Enforcer ]
+   Live Feed, Rules, Bans, /metrics          nftables / iptables (dry-run default)
+```
