@@ -27,3 +27,37 @@ Designed so anyone can install and use it across three workflows:
   [ Web Dashboard & HTTP/SSE API ]          [ Linux Kernel Enforcer ]
    Live Feed, Rules, Bans, /metrics          nftables / iptables (dry-run default)
 ```
+
+## 60-Second Quickstart & Installation
+
+Requires only **`g++`**, **`make`**, and **`python3`** (optional `node` / `nftables` / `docker`):
+
+```bash
+git clone https://github.com/victorejike/FIREWALL.git
+cd FIREWALL
+
+# 1. Build C++ engine, run unit checks, and validate shipped profiles
+bash scripts/install.sh
+
+# 2. Launch the web dashboard with safe simulated home-lab traffic
+bash scripts/start_system.sh --profile home-lab --port 8765 --demo-feed
+```
+
+Open **`http://127.0.0.1:8765`** to explore the live telemetry stream, rules builder, IP bans, and generated `nftables`/`iptables` policy scripts.
+
+### Alternative Install Targets
+
+- **Python CLI + Project SDK (`fwctl` & `sdk.python`):**
+  ```bash
+  pip install --no-build-isolation --no-deps -e /path/to/FIREWALL
+  ```
+- **Node.js Project SDK (`@ejicode/firewall-guard`):**
+  ```bash
+  npm install /path/to/FIREWALL/sdk/node
+  ```
+- **Docker Compose Sandbox:**
+  ```bash
+  docker compose -f docker-compose.lab.yml --profile demo up --build
+  ```
+
+See [Installation Guide](docs/INSTALLATION.md) for Debian/Ubuntu/Raspberry Pi OS `apt` dependencies and `systemd` setup.
