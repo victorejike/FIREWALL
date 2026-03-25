@@ -61,3 +61,47 @@ Open **`http://127.0.0.1:8765`** to explore the live telemetry stream, rules bui
   ```
 
 See [Installation Guide](docs/INSTALLATION.md) for Debian/Ubuntu/Raspberry Pi OS `apt` dependencies and `systemd` setup.
+
+## Use It in Your Own Project
+
+Protect any Python or Node.js web backend in minutes without third-party dependencies. Both SDKs block malicious scanners (`sqlmap`, `nikto`), path traversal (`../../etc/passwd`, `/.env`), and abusive IP floods — and can forward events straight into your central firewall dashboard.
+
+### Python (Flask, Django, FastAPI, Gunicorn)
+
+```python
+from flask import Flask
+from sdk.python import FirewallGuard, GuardConfig
+
+app = Flask(__name__)
+guard = FirewallGuard(GuardConfig(
+    allow_cidrs=("10.0.0.0/8", "192.168.1.0/24"),
+    block_cidrs=("203.0.113.0/24",),
+    max_requests_per_window=100,
+    window_sec=60,
+    auto_ban_sec=300,
+    report_url="http://127.0.0.1:8765/api/events/ingest",  # optional dashboard feed
+))
+app.wsgi_app = guard.wsgi_middleware(app.wsgi_app)
+# FastAPI / ASGI 3: protected_app = guard.asgi_middleware(app)
+```
+
+### Node.js (Express / Fastify / `node:http`)
+
+```js
+import express from "express";
+import { FirewallGuard } from "@ejicode/firewall-guard";
+
+const app = express();
+const guard = new FirewallGuard({
+  allowCidrs: ["192.168.1.0/24"],
+  blockCidrs: ["203.0.113.0/24"],
+  maxRequests: 120,
+  windowSec: 60,
+  autoBanSec: 300,
+  reportUrl: "http://127.0.0.1:8765/api/events/ingest",
+});
+
+app.use(guard.expressMiddleware());
+```
+
+Full examples including Nginx/Caddy `trusted_proxies` and Prometheus scraping: [Project Integration Guide](docs/PROJECT_INTEGRATION.md).
