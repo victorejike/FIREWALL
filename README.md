@@ -105,3 +105,25 @@ app.use(guard.expressMiddleware());
 ```
 
 Full examples including Nginx/Caddy `trusted_proxies` and Prometheus scraping: [Project Integration Guide](docs/PROJECT_INTEGRATION.md).
+
+## Use It on Your Home Network
+
+Protect your home Wi-Fi/wired LAN devices, NAS, or Raspberry Pi server using the `home-network` profile:
+
+1. **Start the firewall dashboard with LAN-safe defaults:**
+   ```bash
+   bash scripts/start_system.sh --profile home-network --port 8765
+   ```
+2. **Feed live network packets from your NIC (e.g., `eth0` or `wlan0`) into the monitor:**
+   ```bash
+   sudo ./backend/bin/firewall_capture --mode live --iface eth0 --json \
+     | python3 -m middleware.data_processor --target http://127.0.0.1:8765
+   ```
+3. **Preview and safely enforce host rules (`nftables` / `iptables`):**
+   ```bash
+   python3 cli/fwctl.py --profile home-network allow 192.168.1.0/24
+   python3 cli/fwctl.py --profile home-network apply         # dry-run preview
+   sudo python3 cli/fwctl.py --profile home-network apply --apply
+   ```
+
+The `home-network` profile permits local RFC1918 devices (`192.168.0.0/16`, `10.0.0.0/8`), mDNS (`5353/udp`), and DNS (`53/udp`) while blocking external Telnet (`23`), SMB (`445`), and RDP (`3389`) probes. See [Home Network Guide](docs/HOME_NETWORK.md).
