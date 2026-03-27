@@ -127,3 +127,31 @@ Protect your home Wi-Fi/wired LAN devices, NAS, or Raspberry Pi server using the
    ```
 
 The `home-network` profile permits local RFC1918 devices (`192.168.0.0/16`, `10.0.0.0/8`), mDNS (`5353/udp`), and DNS (`53/udp`) while blocking external Telnet (`23`), SMB (`445`), and RDP (`3389`) probes. See [Home Network Guide](docs/HOME_NETWORK.md).
+
+## Use It in Your Home Lab
+
+Designed for Proxmox VE nodes, Docker bridges, WireGuard VPN hosts (`51820/udp`), and isolated VLAN sandboxes:
+
+1. **Generate a custom schema-validated lab policy for your subnets & ports:**
+   ```bash
+   python3 scripts/setup_home_lab_vlan.py \
+     --mgmt-cidr 10.10.0.0/24 \
+     --docker-cidr 172.18.0.0/16 \
+     --wireguard-port 51820 \
+     --ports 8006 9443 \
+     --output config/profiles/my-lab.json
+   ```
+2. **Test IDS alerts & auto-banning safely with the traffic simulator:**
+   ```bash
+   # Launch dashboard and replay port scans, SSH brute-force, SYN floods, and benign LAN traffic
+   bash scripts/start_system.sh --profile home-lab --port 8765 --demo-feed
+   # Or run scenarios individually:
+   python3 scripts/lab_sim.py --scenario port_scan --target http://127.0.0.1:8765
+   ```
+3. **Inspect offline `.pcap` traces from lab VMs:**
+   ```bash
+   ./backend/bin/firewall_capture --mode pcap --pcap lab-capture.pcap --json \
+     | python3 -m middleware.data_processor --target http://127.0.0.1:8765
+   ```
+
+See [Home Lab Guide](docs/HOME_LAB.md) and [`docker-compose.lab.yml`](docker-compose.lab.yml).
