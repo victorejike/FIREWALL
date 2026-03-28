@@ -155,3 +155,28 @@ Designed for Proxmox VE nodes, Docker bridges, WireGuard VPN hosts (`51820/udp`)
    ```
 
 See [Home Lab Guide](docs/HOME_LAB.md) and [`docker-compose.lab.yml`](docker-compose.lab.yml).
+
+## Built-in Firewall Profiles
+
+| Profile | Description |
+| --- | --- |
+| `default` | Inbound block, outbound allow, HTTPS allow, SSH rate-limit, Telnet/SMB block |
+| `home-network` | Permits LAN RFC1918 + mDNS/DNS, drops WAN Telnet/SMB/RDP probes |
+| `home-lab` | Permits WireGuard `51820/udp`, lab VLANs, web ports (`80`/`443`), tight IDS auto-ban |
+| `app-server` | Public web server defaults + private CIDR rules for Postgres/Redis |
+| `strict-lockdown` | Emergency bastion lockdown dropping unsolicited inbound ports |
+
+## CLI (`fwctl`) & HTTP/SSE API
+
+```bash
+fwctl status                              # Active profile, kernel backend & counters
+fwctl profiles                            # List shipped profiles
+fwctl allow 192.168.1.0/24                # Permit subnet
+fwctl block 203.0.113.50 --ttl 1800       # Dynamic TTL ban
+fwctl rules list                          # Inspect active rules
+fwctl --profile home-lab apply            # Safe dry-run nftables/iptables preview
+fwctl simulate                            # Inject sample LAN & scan burst
+fwctl serve --host 127.0.0.1 --port 8765  # Start web dashboard + SSE + /metrics
+```
+
+See [Usage Guide](docs/USAGE.md) for the full REST API (`GET /api/stats`, `GET /api/stream`, `GET /metrics`, `POST /api/rules`, `POST /api/bans`) and `X-API-Key` authentication details.
