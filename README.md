@@ -180,3 +180,34 @@ fwctl serve --host 127.0.0.1 --port 8765  # Start web dashboard + SSE + /metrics
 ```
 
 See [Usage Guide](docs/USAGE.md) for the full REST API (`GET /api/stats`, `GET /api/stream`, `GET /metrics`, `POST /api/rules`, `POST /api/bans`) and `X-API-Key` authentication details.
+
+## Safety Defaults & Verification
+
+- **Non-Destructive by Default:** `fwctl apply` and `/api/enforcer/apply` default to `dry_run=true`, printing generated `nftables`/`iptables` policies without mutating host networking unless `--apply` is explicitly supplied as root.
+- **Full Test Suite:** Run all C++17 packet parser/PCAP tests, Python middleware/CLI/SDK/E2E tests, Node.js SDK/UI tests, and operational manifest checks:
+  ```bash
+  make test
+  ```
+
+## Repository Structure
+
+```text
+├── backend/       # C++17 raw socket capture, .pcap reader, L2/L3/L4 parser, flow tracker
+├── middleware/    # Python rule engine, IDS detector, SQLite WAL store, nftables/iptables enforcer, API
+├── sdk/           # Zero-dependency Python (WSGI/ASGI) & Node.js (Express/HTTP) firewall SDKs
+├── cli/           # fwctl terminal management utility
+├── frontend/      # Vanilla dark-mode telemetry dashboard & live SSE stream UI
+├── config/        # JSON Schema + 5 built-in profiles (home-network, home-lab, app-server, etc.)
+├── scripts/       # install.sh, start_system.sh, lab_sim.py, setup_home_lab_vlan.py, systemd units
+└── docs/          # Architecture, Installation, Usage, Home Network, Home Lab, Project Integration
+```
+
+## Documentation Index
+
+- [Architecture Overview](docs/ARCHITECTURE.md)
+- [Installation Guide](docs/INSTALLATION.md)
+- [Usage & API Reference](docs/USAGE.md)
+- [Home Network Guide](docs/HOME_NETWORK.md)
+- [Home Lab Guide](docs/HOME_LAB.md)
+- [Integrating into Your Own Project](docs/PROJECT_INTEGRATION.md)
+- [Security Policy](SECURITY.md) &middot; [Contributing](CONTRIBUTING.md)
