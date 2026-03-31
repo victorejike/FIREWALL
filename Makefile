@@ -23,4 +23,5 @@ demo: build
 
 clean:
 	$(MAKE) -C backend clean
-	rm -rf .pytest_cache **/__pycache__
+	find . -name "__pycache__" -type d -exec rm -rf {} +
+	rm -rf .pytest_cache
